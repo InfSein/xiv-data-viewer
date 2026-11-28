@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [2.6.1] - 2026-11-28
+
+### Added
+- **Playlist Player**: Added "Playlists" under Tools. Add tracks while browsing Music into up to 5 custom playlists with reordering, renaming, clearing, deleting, and Repeat All, Shuffle, or Repeat One playback, fully integrated with the top-right mini music player for skipping tracks, switching modes, and jumping to the active playlist.
+
 ## [2.6.0] - 2026-11-28
 
 ### Added

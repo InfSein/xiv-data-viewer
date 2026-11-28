@@ -62,6 +62,7 @@ const (
 	tabFavorites
 	tabDiff
 	tabTextSearch
+	tabPlaylists
 	tabChangelog
 	tabSettings
 )
@@ -251,19 +252,47 @@ type App struct {
 	selectedDuty       *gamedata.DutyEntry
 
 	// 音乐（游戏 BGM 与管弦乐琴）视图状态
-	musicQuery         gamedata.MusicSearchQuery
-	musicPageStr       string
-	musicRes           gamedata.MusicSearchResponse
-	musicListScroll    ui.ScrollState
-	musicDetailScroll  ui.ScrollState
-	scrollMusicListKey string
-	selectedMusicKey   string
-	selectedMusicKind  string
-	selectedMusicID    int
-	musicDetail        *gamedata.MusicEntry
-	musicAudioSlot     musicAudioSlot
-	musicVolume        float64
-	musicPlayer        *musicPlayer
+	musicQuery          gamedata.MusicSearchQuery
+	musicPageStr        string
+	musicRes            gamedata.MusicSearchResponse
+	musicListScroll     ui.ScrollState
+	musicDetailScroll   ui.ScrollState
+	scrollMusicListKey  string
+	selectedMusicKey    string
+	selectedMusicKind   string
+	selectedMusicID     int
+	musicDetail         *gamedata.MusicEntry
+	musicAudioSlot      musicAudioSlot
+	musicVolume         float64
+	standaloneMusicLoop bool
+	musicPlayer         *musicPlayer
+
+	// 「列表播放」视图与队列播放状态
+	playlistListW           float32
+	playlistListScroll      ui.ScrollState
+	playlistTrackScroll     ui.ScrollState
+	selectedPlaylistID      string
+	playlistCreateOpen      bool
+	playlistCreateDraft     string
+	playlistRenameID        string
+	playlistRenameDraft     string
+	playlistConfirmAction   string // "" | "clear" | "delete"
+	playlistConfirmID       string
+	playlistMode            config.PlaylistPlayMode
+	playlistPlayID          string
+	playlistPlayIdx         int
+	playlistShuffleOrder    []int
+	playlistShufflePos      int
+	playlistLoadSeq         uint64
+	playlistLoadingKey      string
+	playlistLoadingTitle    string
+	playlistNotice          string
+	playlistNoticeIsErr     bool
+	playlistSeekPos         float64
+	musicAddPlaylistPopKey  string
+	musicAddPlaylistPopOpen bool
+	musicAddPlaylistDraft   string
+	playlistPlayTestHook    func(trackKey string) bool
 
 	// 「图标」视图与导出状态
 	iconIndexLoading       bool
@@ -581,47 +610,51 @@ func NewApp(appVersion, dataDir string, schemasFS fs.FS) *App {
 			Page:        1,
 			PageSize:    30,
 		},
-		musicPageStr:       "1",
-		musicVolume:        75,
-		musicPlayer:        newMusicPlayer(),
-		recentFilter:       "all",
-		recentPage:         1,
-		recentPageStr:      "1",
-		favTab:             "item",
-		favItemSort:        "added",
-		favItemPage:        1,
-		favItemPageStr:     "1",
-		favQuestFilter:     "all",
-		favQuestPage:       1,
-		favQuestPageStr:    "1",
-		favLeveKind:        "all",
-		favLevePage:        1,
-		favLevePageStr:     "1",
-		favDutyFilter:      "all",
-		favDutyPage:        1,
-		favDutyPageStr:     "1",
-		favAchFilter:       "all",
-		favAchPage:         1,
-		favAchPageStr:      "1",
-		favMusicKind:       "all",
-		favMusicPage:       1,
-		favMusicPageStr:    "1",
-		diffFilter:         "all",
-		diffEntity:         "all",
-		diffPage:           1,
-		diffPageStr:        "1",
-		diffIconCache:      make(map[string]*ui.Bitmap),
-		diffTextExpanded:   make(map[string]bool),
-		snapMgrFilter:      "all",
-		textSearchScope:    gamedata.TextScopeAll,
-		textSearchPage:     1,
-		textSearchPageSize: 50,
-		textSearchPageStr:  "1",
-		textSearchExpanded: make(map[uint32]bool),
-		textIndexCache:     make(map[string]*gamedata.TextSearchIndex),
-		changelogCatFilter: "all",
-		changelogDocs:      make(map[i18n.Lang]changelog.Document),
-		changelogCollapsed: make(map[string]bool),
+		musicPageStr:        "1",
+		musicVolume:         75,
+		standaloneMusicLoop: true,
+		musicPlayer:         newMusicPlayer(),
+		playlistListW:       316,
+		playlistMode:        config.NormalizePlaylistPlayMode(records.PlaylistMode),
+		playlistPlayIdx:     -1,
+		recentFilter:        "all",
+		recentPage:          1,
+		recentPageStr:       "1",
+		favTab:              "item",
+		favItemSort:         "added",
+		favItemPage:         1,
+		favItemPageStr:      "1",
+		favQuestFilter:      "all",
+		favQuestPage:        1,
+		favQuestPageStr:     "1",
+		favLeveKind:         "all",
+		favLevePage:         1,
+		favLevePageStr:      "1",
+		favDutyFilter:       "all",
+		favDutyPage:         1,
+		favDutyPageStr:      "1",
+		favAchFilter:        "all",
+		favAchPage:          1,
+		favAchPageStr:       "1",
+		favMusicKind:        "all",
+		favMusicPage:        1,
+		favMusicPageStr:     "1",
+		diffFilter:          "all",
+		diffEntity:          "all",
+		diffPage:            1,
+		diffPageStr:         "1",
+		diffIconCache:       make(map[string]*ui.Bitmap),
+		diffTextExpanded:    make(map[string]bool),
+		snapMgrFilter:       "all",
+		textSearchScope:     gamedata.TextScopeAll,
+		textSearchPage:      1,
+		textSearchPageSize:  50,
+		textSearchPageStr:   "1",
+		textSearchExpanded:  make(map[uint32]bool),
+		textIndexCache:      make(map[string]*gamedata.TextSearchIndex),
+		changelogCatFilter:  "all",
+		changelogDocs:       make(map[i18n.Lang]changelog.Document),
+		changelogCollapsed:  make(map[string]bool),
 		exportLangs: map[string]bool{
 			"chs": true,
 			"ja":  true,
@@ -650,6 +683,13 @@ func NewApp(appVersion, dataDir string, schemasFS fs.FS) *App {
 		}),
 	}
 	a.rebuildFavIndex()
+	if a.musicPlayer != nil {
+		a.musicPlayer.SetOnTrackEnd(func(trackKey string) {
+			a.dispatchUI(func() {
+				a.handlePlaylistTrackEnded(trackKey)
+			})
+		})
+	}
 
 	// 判断是否已有有效配置：首次启动或路径无效时停留在路径引导页
 	if resolved, err := config.ValidateAndResolve(cfg); err != nil {
@@ -1134,7 +1174,11 @@ func (a *App) switchTabSideEffects(next activeTab) {
 		}
 	case tabTextSearch:
 		a.ensureTextSearchReady()
+	case tabPlaylists:
+		a.ensurePlaylistSelection()
 	}
+	a.musicAddPlaylistPopOpen = false
+	a.musicAddPlaylistPopKey = ""
 }
 
 // panelRadius 根据当前平台返回悬浮面板圆角（Windows 8px、macOS/Linux 12px，对齐 Godwit chromeMetrics）。
@@ -1166,7 +1210,7 @@ func (a *App) View(c *ui.Context) {
 		c.After(150 * time.Millisecond)
 	case modeReady:
 		// 播放音乐或执行后台批量导出/快照下载时提升刷新频率，确保进度条与时间计数平滑推进
-		musicPlaying := a.musicPlayer != nil && a.musicPlayer.Snapshot().Playing
+		musicPlaying := (a.musicPlayer != nil && a.musicPlayer.Snapshot().Playing) || a.playlistLoadingKey != ""
 		exportRunning := (a.iconExportProgress != nil && a.iconExportProgress.IsRunning) ||
 			(a.exportProgress != nil && a.exportProgress.IsRunning) ||
 			(a.diffExportProgress != nil && a.diffExportProgress.IsRunning)
@@ -1591,6 +1635,10 @@ func (a *App) activateLangState(state *langSessionCache, preserveSelection bool)
 		a.selectedMusicID = 0
 		a.musicDetail = nil
 	}
+	if !preserveSelection && a.records.LastVisited.PlaylistID != "" {
+		a.selectedPlaylistID = a.records.LastVisited.PlaylistID
+	}
+	a.ensurePlaylistSelection()
 
 	a.iconIndexLoading = false
 	a.iconIndexError = ""
@@ -3230,11 +3278,13 @@ func (a *App) openExternalURL(c *ui.Context, rawURL string) {
 }
 
 func (a *App) stopMusicPlayback() {
+	a.clearActivePlaylistSession(true)
 	if a.musicPlayer != nil {
 		a.musicPlayer.Stop(a.win)
 	}
 	a.playerPopoverOpen = false
 	a.playerSeekPos = 0
+	a.playlistSeekPos = 0
 	a.musicAudioSlot.seekPos = 0
 	a.recentMusicAudioSlot.seekPos = 0
 	a.favMusicAudioSlot.seekPos = 0

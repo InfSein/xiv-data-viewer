@@ -276,6 +276,8 @@ func (a *App) startMusicSlotPlayback(slot *musicAudioSlot, m *gamedata.MusicEntr
 		a.musicPlayer.TogglePlayPause(a.win)
 		return
 	}
+	// 从音乐详情页主动播放单曲时退出列表队列，并恢复单曲试听循环偏好
+	a.clearActivePlaylistSession(true)
 	if err := a.musicPlayer.PlayDetail(m.Key, slot.detail, a.win); err != nil {
 		slot.err = err.Error()
 		return
@@ -687,6 +689,7 @@ func (a *App) renderMusicDetailWithOpts(c *ui.Context, opts musicDetailPaneOpts)
 			})
 
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
+				a.renderMusicAddToPlaylistButton(c, opts.keyPrefix, m)
 				recKind := config.MusicRecordKind(m.Kind)
 				fav := a.isFavorite(recKind, m.ID)
 				if kitFavoriteToggleButton(c, opts.keyPrefix+"-fav-btn", a.t("favorites.add_btn"), a.t("favorites.added_btn"), fav) {
@@ -866,6 +869,16 @@ func (a *App) renderMusicPlayerSection(c *ui.Context, keyPrefix string, slot *mu
 					}) {
 						if a.musicPlayer != nil {
 							a.musicPlayer.ToggleLoop()
+							nextLoop := a.musicPlayer.Snapshot().Loop
+							if a.playlistPlayID != "" {
+								if nextLoop {
+									a.setPlaylistMode(config.PlaylistModeSingle)
+								} else if a.playlistMode == config.PlaylistModeSingle {
+									a.setPlaylistMode(config.PlaylistModeLoop)
+								}
+							} else {
+								a.standaloneMusicLoop = nextLoop
+							}
 						}
 					}
 					if audioReady && slot.detail.HasLoop {

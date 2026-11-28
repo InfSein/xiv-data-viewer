@@ -147,8 +147,13 @@ func (a *App) renderGlobalControlBar(c *ui.Context) {
 		ui.Row(c.Key("global-control-groups")).AlignItems(ui.Center).Gap(6).Shrink(0).Children(func() {
 			playerActive := false
 			if a.mode == modeReady && a.musicPlayer != nil {
-				if snap := a.musicPlayer.Snapshot(); snap.Active() {
-					if kind, id, title, ok := a.resolvePlayingMusicTrack(snap.TrackKey); ok {
+				snap := a.musicPlayer.Snapshot()
+				activeKey := snap.TrackKey
+				if !snap.Active() && a.playlistLoadingKey != "" {
+					activeKey = a.playlistLoadingKey
+				}
+				if snap.Active() || a.playlistLoadingKey != "" {
+					if kind, id, title, ok := a.resolvePlayingMusicTrack(activeKey); ok {
 						playerActive = true
 						a.renderGlobalMiniPlayer(c, snap, kind, id, title)
 						kitSeparator(c, true).Margin(0, 2)
@@ -194,8 +199,17 @@ func (a *App) resolvePlayingMusicTrack(trackKey string) (kind string, id int, ti
 // renderGlobalMiniPlayer 渲染外部极简播放组件（左曲名 + 右动静声波图标，点击不跳转，光标悬停向下展开详情控制面板）。
 func (a *App) renderGlobalMiniPlayer(c *ui.Context, snap musicPlayerSnapshot, kind string, id int, title string) {
 	t := themeOf(c)
+	inPlaylist := a.isPlaylistSessionActive(snap)
+	activePl := a.activePlayingPlaylist()
+	if !inPlaylist {
+		activePl = nil
+	}
+	isLoading := a.playlistLoadingKey != "" && !snap.Playing
+
 	statusLabel := a.tf("shell.player_status_paused", "title", title)
-	if snap.Playing {
+	if isLoading {
+		statusLabel = a.tf("shell.player_loading", "title", title)
+	} else if snap.Playing {
 		statusLabel = a.tf("shell.player_status_playing", "title", title)
 	}
 
@@ -213,12 +227,21 @@ func (a *App) renderGlobalMiniPlayer(c *ui.Context, snap musicPlayerSnapshot, ki
 	}
 	trigger.Children(func() {
 		fg := t.subdued
-		if snap.Playing || trigHover || a.playerPopoverOpen {
+		if snap.Playing || isLoading || trigHover || a.playerPopoverOpen {
 			fg = t.foreground
 		}
 		ui.Text(c, title).FontSize(t.text.xs).FontWeight(500).TextColor(fg).MaxWidth(200).SingleLine()
-		renderAudioPlaybackIndicator(c, snap.Playing)
+		if isLoading {
+			ui.Spinner(c).FontSize(12).TextColor(t.primary)
+		} else {
+			renderAudioPlaybackIndicator(c, snap.Playing)
+		}
 	})
+
+	cardW := float32(296)
+	if inPlaylist {
+		cardW = 316
+	}
 
 	ui.PopoverBase(c.Key("global-player-popover"), trigger, &a.playerPopoverOpen, func(panel ui.Element) {
 		panel.AttachTo(trigger, ui.AnchorBottomEnd, ui.AnchorTopEnd)
@@ -231,10 +254,34 @@ func (a *App) renderGlobalMiniPlayer(c *ui.Context, snap musicPlayerSnapshot, ki
 
 		hoverZone.Children(func() {
 			card := applyOverlaySurface(c, ui.Column(c.Key("global-player-card")).
-				Width(296).Padding(12, 14).Gap(10).Radius(t.radius.xl), shadowOverlay)
+				Width(cardW).Padding(12, 14).Gap(10).Radius(t.radius.xl), shadowOverlay)
 			card.Children(func() {
+				// 0. 列表播放上下文条（展示所属播放列表、曲目序号与直跳曲目详情按钮）
+				if inPlaylist && activePl != nil {
+					ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(8).
+						Padding(0, 0, 6, 0).BorderWidth(0, 0, hairline, 0).BorderColor(t.border).Children(func() {
+						ui.Row(c).Gap(6).AlignItems(ui.Center).Grow(1).Shrink(1).MinWidth(0).Children(func() {
+							ui.Icon(c, icoPlaylist).Size(iconXs, iconXs).Shrink(0).TextColor(t.primary)
+							ui.Text(c, activePl.Name).FontSize(t.text.xs).FontWeight(500).TextColor(t.subdued).SingleLine().Grow(1).Shrink(1)
+							if a.playlistPlayIdx >= 0 && len(activePl.Tracks) > 0 {
+								numText(c, a.tf("shell.player_playlist_progress",
+									"cur", strconv.Itoa(a.playlistPlayIdx+1),
+									"total", strconv.Itoa(len(activePl.Tracks)),
+								)).FontSize(t.text.micro).TextColor(t.muted).SingleLine().Shrink(0)
+							}
+						})
+						if kitIconButton(c, "global-player-track-detail-btn", icoMusic, a.tf("shell.player_open_track", "title", title), btnOpts{
+							variant: btnGhost,
+							size:    btnSizeXs,
+						}) {
+							a.playerPopoverOpen = false
+							a.inspectMusicFromOtherTab(kind, id)
+						}
+					})
+				}
+
 				// 1. 顶部：曲目名称 + 当前播放时间 / 总时间
-				hasDur := snap.Duration > 0
+				hasDur := snap.HasTrack && snap.Duration > 0
 				maxSec := 1.0
 				if hasDur {
 					maxSec = snap.Duration.Seconds()
@@ -288,9 +335,19 @@ func (a *App) renderGlobalMiniPlayer(c *ui.Context, snap musicPlayerSnapshot, ki
 					a.musicPlayer.Seek(time.Duration(a.playerSeekPos * float64(time.Second)))
 				}
 
-				// 3. 底部：左侧播放控制组（播放/暂停、停止、循环、静音） + 右侧曲目跳转按钮
-				ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(8).Children(func() {
-					ui.Row(c).AlignItems(ui.Center).Gap(4).Children(func() {
+				// 3. 底部：左侧播放控制组 + 右侧跳转按钮（单曲模式跳曲目详情，列表模式跳播放列表）
+				ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(6).Children(func() {
+					btnGap := float32(4)
+					if inPlaylist {
+						btnGap = 2
+					}
+					ui.Row(c).AlignItems(ui.Center).Gap(btnGap).Children(func() {
+						if inPlaylist {
+							if renderMiniTransportButton(c, "global-player-prev-btn", icoSkipBack, a.t("shell.player_prev"), false) {
+								a.playPlaylistPrev()
+							}
+						}
+
 						toggleIco := icoPlay
 						toggleTip := a.t("shell.player_resume")
 						if snap.Playing {
@@ -300,16 +357,31 @@ func (a *App) renderGlobalMiniPlayer(c *ui.Context, snap musicPlayerSnapshot, ki
 						if renderMiniTransportButton(c, "global-player-toggle-btn", toggleIco, toggleTip, snap.Playing) {
 							a.musicPlayer.TogglePlayPause(a.win)
 						}
+
+						if inPlaylist {
+							if renderMiniTransportButton(c, "global-player-next-btn", icoSkipForward, a.t("shell.player_next"), false) {
+								a.playPlaylistNext()
+							}
+						}
+
 						if renderMiniTransportButton(c, "global-player-stop-btn", icoStop, a.t("shell.player_stop"), false) {
 							a.stopMusicPlayback()
 						}
 
-						loopTip := a.t("music.loop_off")
-						if snap.Loop {
-							loopTip = a.t("music.loop_on")
-						}
-						if renderMiniTransportButton(c, "global-player-loop-btn", icoRepeat, loopTip, snap.Loop) {
-							a.musicPlayer.ToggleLoop()
+						if inPlaylist {
+							modeTip := a.tf("playlists.mode_switch_tip", "mode", a.playlistModeLabel(a.playlistMode))
+							if renderMiniTransportButton(c, "global-player-mode-btn", playlistModeIcon(a.playlistMode), modeTip, true) {
+								a.cyclePlaylistMode()
+							}
+						} else {
+							loopTip := a.t("music.loop_off")
+							if snap.Loop {
+								loopTip = a.t("music.loop_on")
+							}
+							if renderMiniTransportButton(c, "global-player-loop-btn", icoRepeat, loopTip, snap.Loop) {
+								a.musicPlayer.ToggleLoop()
+								a.standaloneMusicLoop = a.musicPlayer.Snapshot().Loop
+							}
 						}
 
 						volIco := icoVolume
@@ -323,7 +395,12 @@ func (a *App) renderGlobalMiniPlayer(c *ui.Context, snap musicPlayerSnapshot, ki
 						}
 					})
 
+					jumpLabel := a.t("shell.player_jump_btn")
 					jumpTip := a.tf("shell.player_open_track", "title", title)
+					if inPlaylist && activePl != nil {
+						jumpLabel = a.t("shell.player_jump_playlist_btn")
+						jumpTip = a.tf("shell.player_open_playlist", "name", activePl.Name)
+					}
 					jumpBtn := ui.ButtonBase(c.Key("global-player-jump-btn")).Label(jumpTip).
 						Height(26).Padding(0, 9).Radius(t.radius.md).Gap(5).
 						AlignItems(ui.Center).Shrink(0).
@@ -338,12 +415,16 @@ func (a *App) renderGlobalMiniPlayer(c *ui.Context, snap musicPlayerSnapshot, ki
 					}
 					kitTooltip(c, jumpBtn, jumpTip)
 					jumpBtn.Children(func() {
-						ui.Text(c, a.t("shell.player_jump_btn")).FontSize(t.text.xs).FontWeight(500).TextColor(t.foreground).SingleLine()
+						ui.Text(c, jumpLabel).FontSize(t.text.xs).FontWeight(500).TextColor(t.foreground).SingleLine()
 						ui.Icon(c, icoExternalLink).Size(iconXs, iconXs).Shrink(0).TextColor(t.muted)
 					})
 					if jumpBtn.Clicked() {
 						a.playerPopoverOpen = false
-						a.inspectMusicFromOtherTab(kind, id)
+						if inPlaylist && activePl != nil {
+							a.inspectPlaylistFromMiniPlayer(activePl.ID)
+						} else {
+							a.inspectMusicFromOtherTab(kind, id)
+						}
 					}
 				})
 			})
@@ -353,9 +434,14 @@ func (a *App) renderGlobalMiniPlayer(c *ui.Context, snap musicPlayerSnapshot, ki
 
 // renderAudioPlaybackIndicator 绘制播放组件右侧的声波指示图标：播放时平滑律动，暂停时静止低矮。
 func renderAudioPlaybackIndicator(c *ui.Context, playing bool) {
+	renderAudioPlaybackIndicatorKeyed(c, "global-player-indicator", playing)
+}
+
+// renderAudioPlaybackIndicatorKeyed 使用指定键绘制声波指示图标，避免多处同帧渲染产生键冲突。
+func renderAudioPlaybackIndicatorKeyed(c *ui.Context, key any, playing bool) {
 	t := themeOf(c)
 	reduceMotion := c.Preferences().ReduceMotion
-	ui.Box(c.Key("global-player-indicator")).Size(iconSm, iconSm).Shrink(0).Draw(func(p *ui.Painter, r ui.Rect) {
+	ui.Box(c.Key(key)).Size(iconSm, iconSm).Shrink(0).Draw(func(p *ui.Painter, r ui.Rect) {
 		const (
 			barCount = 3
 			barW     = float32(2)
@@ -940,6 +1026,8 @@ func (a *App) renderShellBody(c *ui.Context) {
 				a.renderDiffView(c)
 			case tabTextSearch:
 				a.renderTextSearchView(c)
+			case tabPlaylists:
+				a.renderPlaylistsView(c)
 			case tabChangelog:
 				a.renderChangelogView(c)
 			case tabSettings:
@@ -1026,6 +1114,14 @@ func (a *App) renderSidebar(c *ui.Context) {
 				}
 				if kitSidebarItem(c, "nav-text-search", icoTextSearch, icoTextSearchFill, a.t("nav.text_search"), "", a.tab == tabTextSearch, false) {
 					a.navigateTab(tabTextSearch)
+				}
+				playlistCnt := ""
+				if cnt := len(a.records.Playlists); cnt > 0 {
+					playlistCnt = formatInt(cnt)
+				}
+				playlistPlayingDot := a.musicPlayer != nil && a.isPlaylistSessionActive(a.musicPlayer.Snapshot()) && a.musicPlayer.Snapshot().Playing
+				if kitSidebarItem(c, "nav-playlists", icoPlaylist, icoPlaylistFill, a.t("nav.playlists"), playlistCnt, a.tab == tabPlaylists, playlistPlayingDot) {
+					a.navigateTab(tabPlaylists)
 				}
 			})
 		})

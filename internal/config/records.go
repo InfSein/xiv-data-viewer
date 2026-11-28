@@ -77,6 +77,7 @@ type LastVisitedRecords struct {
 	FavDutyID       int        `json:"favDutyId,omitempty"`
 	FavAchPage      int        `json:"favAchPage,omitempty"`
 	FavMusic        *RecordRef `json:"favMusic,omitempty"`
+	PlaylistID      string     `json:"playlistId,omitempty"`
 }
 
 // Clone 返回 LastVisitedRecords 的深拷贝，供异步落盘安全使用。
@@ -105,23 +106,32 @@ func (lv LastVisitedRecords) Clone() LastVisitedRecords {
 	return out
 }
 
-// UserRecords 存储持久化于应用数据目录的最近浏览、收藏列表与各页面上次访问状态。
+// UserRecords 存储持久化于应用数据目录的最近浏览、收藏列表、自定义播放列表与各页面上次访问状态。
 type UserRecords struct {
-	Recent      []HistoryRecord    `json:"recent,omitempty"`
-	Favorites   []HistoryRecord    `json:"favorites,omitempty"`
-	LastVisited LastVisitedRecords `json:"lastVisited,omitzero"`
+	Recent       []HistoryRecord    `json:"recent,omitempty"`
+	Favorites    []HistoryRecord    `json:"favorites,omitempty"`
+	Playlists    []MusicPlaylist    `json:"playlists,omitempty"`
+	PlaylistMode PlaylistPlayMode   `json:"playlistMode,omitempty"`
+	LastVisited  LastVisitedRecords `json:"lastVisited,omitzero"`
 }
 
 // Clone 返回 UserRecords 的深拷贝，避免并发读写切片或指针。
 func (r UserRecords) Clone() UserRecords {
 	out := UserRecords{
-		LastVisited: r.LastVisited.Clone(),
+		PlaylistMode: r.PlaylistMode,
+		LastVisited:  r.LastVisited.Clone(),
 	}
 	if len(r.Recent) > 0 {
 		out.Recent = append([]HistoryRecord(nil), r.Recent...)
 	}
 	if len(r.Favorites) > 0 {
 		out.Favorites = append([]HistoryRecord(nil), r.Favorites...)
+	}
+	if len(r.Playlists) > 0 {
+		out.Playlists = make([]MusicPlaylist, len(r.Playlists))
+		for i, pl := range r.Playlists {
+			out.Playlists[i] = pl.Clone()
+		}
 	}
 	return out
 }
@@ -240,7 +250,14 @@ func normalizeLastVisited(lv *LastVisitedRecords) {
 func normalizeUserRecords(r *UserRecords) {
 	r.Recent = normalizeRecordSlice(r.Recent, isValidRecentKind, MaxRecentRecords)
 	r.Favorites = normalizeRecordSlice(r.Favorites, isValidFavoriteKind, 0)
+	r.Playlists = normalizeMusicPlaylists(r.Playlists)
+	if r.PlaylistMode != "" {
+		r.PlaylistMode = NormalizePlaylistPlayMode(r.PlaylistMode)
+	}
 	normalizeLastVisited(&r.LastVisited)
+	if r.LastVisited.PlaylistID != "" && r.findPlaylistIndex(r.LastVisited.PlaylistID) < 0 {
+		r.LastVisited.PlaylistID = ""
+	}
 }
 
 // LoadUserRecords 从应用数据目录读取最近浏览与收藏记录；文件不存在时返回空结构。

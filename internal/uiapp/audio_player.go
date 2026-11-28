@@ -33,19 +33,21 @@ func (s musicPlayerSnapshot) Active() bool {
 
 // musicPlayer 封装基于 mygo/audio 的纯 Go Ogg Vorbis 音频流播放器。
 type musicPlayer struct {
-	mu        sync.Mutex
-	trackKey  string
-	detail    *gamedata.MusicAudioDetail
-	player    *audio.Player
-	mockTrack bool
-	mockPos   time.Duration
-	mockDur   time.Duration
-	volume    float64
-	muted     bool
-	loop      bool
-	playing   bool
-	paused    bool
-	errText   string
+	mu         sync.Mutex
+	playSeq    uint64
+	trackKey   string
+	detail     *gamedata.MusicAudioDetail
+	player     *audio.Player
+	mockTrack  bool
+	mockPos    time.Duration
+	mockDur    time.Duration
+	volume     float64
+	muted      bool
+	loop       bool
+	playing    bool
+	paused     bool
+	errText    string
+	onTrackEnd func(trackKey string)
 }
 
 func newMusicPlayer() *musicPlayer {
@@ -53,6 +55,16 @@ func newMusicPlayer() *musicPlayer {
 		volume: 0.75,
 		loop:   true,
 	}
+}
+
+// SetOnTrackEnd 注册非循环模式下单曲自然播放结束时的回调（供列表播放自动切歌）。
+func (mp *musicPlayer) SetOnTrackEnd(fn func(trackKey string)) {
+	if mp == nil {
+		return
+	}
+	mp.mu.Lock()
+	mp.onTrackEnd = fn
+	mp.mu.Unlock()
 }
 
 func safeOpenOggStream(oggData []byte) (player *audio.Player, err error) {
@@ -104,6 +116,8 @@ func (mp *musicPlayer) PlayDetail(trackKey string, detail *gamedata.MusicAudioDe
 	}
 
 	mp.mu.Lock()
+	mp.playSeq++
+	seq := mp.playSeq
 	oldPlayer := mp.player
 	mp.player = nil
 	mp.mockTrack = false
@@ -123,18 +137,22 @@ func (mp *musicPlayer) PlayDetail(trackKey string, detail *gamedata.MusicAudioDe
 	p, err := safeOpenOggStream(detail.OggData)
 	if err != nil {
 		mp.mu.Lock()
-		mp.trackKey = trackKey
-		mp.detail = detail
-		mp.errText = err.Error()
+		if mp.playSeq == seq {
+			mp.trackKey = trackKey
+			mp.detail = detail
+			mp.errText = err.Error()
+		}
 		mp.mu.Unlock()
 		return err
 	}
 	if aErr := audio.Err(); aErr != nil {
 		p.Close()
 		mp.mu.Lock()
-		mp.trackKey = trackKey
-		mp.detail = detail
-		mp.errText = aErr.Error()
+		if mp.playSeq == seq {
+			mp.trackKey = trackKey
+			mp.detail = detail
+			mp.errText = aErr.Error()
+		}
 		mp.mu.Unlock()
 		return aErr
 	}
@@ -142,11 +160,16 @@ func (mp *musicPlayer) PlayDetail(trackKey string, detail *gamedata.MusicAudioDe
 	p.SetVolume(effVol)
 	applyMusicLoop(p, loopEnabled, detail)
 	p.OnEnd(func() {
-		mp.handleTrackEnded(trackKey, win)
+		mp.handleTrackEnded(seq, trackKey, win)
 	})
 	p.Play()
 
 	mp.mu.Lock()
+	if mp.playSeq != seq {
+		mp.mu.Unlock()
+		p.Close()
+		return nil
+	}
 	mp.trackKey = trackKey
 	mp.detail = detail
 	mp.player = p
@@ -160,15 +183,20 @@ func (mp *musicPlayer) PlayDetail(trackKey string, detail *gamedata.MusicAudioDe
 	return nil
 }
 
-func (mp *musicPlayer) handleTrackEnded(trackKey string, win *mygo.Window) {
+func (mp *musicPlayer) handleTrackEnded(seq uint64, trackKey string, win *mygo.Window) {
+	var onEnd func(string)
 	mp.mu.Lock()
-	if mp.trackKey == trackKey && !mp.loop {
+	if mp.playSeq == seq && mp.trackKey == trackKey && !mp.loop {
 		mp.playing = false
 		mp.paused = false
+		onEnd = mp.onTrackEnd
 	}
 	mp.mu.Unlock()
 	if win != nil {
 		win.Invalidate()
+	}
+	if onEnd != nil {
+		onEnd(trackKey)
 	}
 }
 
@@ -219,6 +247,7 @@ func (mp *musicPlayer) Stop(win *mygo.Window) {
 		return
 	}
 	mp.mu.Lock()
+	mp.playSeq++
 	p := mp.player
 	mp.mockTrack = false
 	mp.mockPos = 0
@@ -308,6 +337,19 @@ func (mp *musicPlayer) ToggleMute() {
 	}
 }
 
+// SetLoop 显式开启或关闭单曲循环（存在内置循环点时同步启用无缝循环区间）。
+func (mp *musicPlayer) SetLoop(loop bool) {
+	if mp == nil {
+		return
+	}
+	mp.mu.Lock()
+	mp.loop = loop
+	p := mp.player
+	detail := mp.detail
+	mp.mu.Unlock()
+	applyMusicLoop(p, loop, detail)
+}
+
 // ToggleLoop 切换单曲循环（存在内置循环点时同步启用无缝循环区间）。
 func (mp *musicPlayer) ToggleLoop() {
 	if mp == nil {
@@ -367,12 +409,25 @@ func (mp *musicPlayer) setMockPlaybackForTest(trackKey string, playing bool) {
 		return
 	}
 	mp.mu.Lock()
+	mp.playSeq++
 	mp.trackKey = trackKey
 	mp.mockTrack = true
 	mp.playing = playing
 	mp.paused = !playing
 	mp.errText = ""
 	mp.mu.Unlock()
+}
+
+// triggerMockTrackEndForTest 在无头测试环境中模拟当前非循环曲目自然播放结束。
+func (mp *musicPlayer) triggerMockTrackEndForTest() {
+	if mp == nil {
+		return
+	}
+	mp.mu.Lock()
+	seq := mp.playSeq
+	key := mp.trackKey
+	mp.mu.Unlock()
+	mp.handleTrackEnded(seq, key, nil)
 }
 
 // setMockProgressForTest 在无头测试环境中设置模拟曲目的当前时间与总时长。

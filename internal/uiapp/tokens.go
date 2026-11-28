@@ -1617,4 +1617,27 @@ var (
 	icoDungeon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V7h3v3h3V7h4v3h3V7h3v13"/><path d="M2 20h20"/><path d="M9.5 20v-5a2.5 2.5 0 0 1 5 0v5"/></svg>`))
 
 	icoDungeonFill = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M21 19.25h-.25V7a1 1 0 0 0-1-1H17a1 1 0 0 0-1 1v2h-1.25V7a1 1 0 0 0-1-1h-3.5a1 1 0 0 0-1 1v2H8V7a1 1 0 0 0-1-1H4.25a1 1 0 0 0-1 1v12.25H3a.75.75 0 0 0 0 1.5h6.5v-5.75a2.5 2.5 0 0 1 5 0v5.75H21a.75.75 0 0 0 0-1.5Z"/></svg>`))
+
+	// 列表播放与曲目管理图标
+	icoPlaylist = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="6" x2="15" y2="6"/><line x1="4" y1="11" x2="13" y2="11"/><line x1="4" y1="16" x2="10" y2="16"/><path d="M16 17V9l5-1.2V15"/><circle cx="14" cy="17.5" r="2.2"/></svg>`))
+
+	icoPlaylistFill = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M4 5.25a.75.75 0 0 0 0 1.5h11a.75.75 0 0 0 0-1.5H4Zm0 5a.75.75 0 0 0 0 1.5h9a.75.75 0 0 0 0-1.5H4Zm0 5a.75.75 0 0 0 0 1.5h6a.75.75 0 0 0 0-1.5H4Zm17.2-8.22a1 1 0 0 0-.87-.23l-4.5 1.1A1 1 0 0 0 15 8.87v6.18a3.1 3.1 0 1 0 1.75 2.78v-6.15l3.5-.85v3.92a1 1 0 1 0 1.75.66V7.77a1 1 0 0 0-.8-.74Z"/></svg>`))
+
+	icoPlaylistAdd = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="6" x2="16" y2="6"/><line x1="4" y1="11" x2="16" y2="11"/><line x1="4" y1="16" x2="11" y2="16"/><line x1="17.5" y1="13.5" x2="17.5" y2="19.5"/><line x1="14.5" y1="16.5" x2="20.5" y2="16.5"/></svg>`))
+
+	icoPlus = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>`))
+
+	icoEdit = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4 11.5-11.5Z"/></svg>`))
+
+	icoArrowUp = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="6 11 12 5 18 11"/></svg>`))
+
+	icoArrowDown = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><polyline points="6 13 12 19 18 13"/></svg>`))
+
+	icoSkipBack = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5.5" width="2.2" height="13" rx="1"/><path d="M18.2 5.4a1 1 0 0 1 1.5.86v11.48a1 1 0 0 1-1.5.86L9.4 12.86a1 1 0 0 1 0-1.72l8.8-5.74Z"/></svg>`))
+
+	icoSkipForward = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><rect x="16.8" y="5.5" width="2.2" height="13" rx="1"/><path d="M5.8 5.4a1 1 0 0 0-1.5.86v11.48a1 1 0 0 0 1.5.86l8.8-5.74a1 1 0 0 0 0-1.72L5.8 5.4Z"/></svg>`))
+
+	icoShuffle = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>`))
+
+	icoRepeatOne = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 2 21 6 17 10"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><polyline points="7 22 3 18 7 14"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/><path d="M11 10.5l1.3-1v5"/></svg>`))
 )
