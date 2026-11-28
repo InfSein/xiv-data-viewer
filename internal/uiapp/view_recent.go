@@ -15,6 +15,7 @@ type recentCounts struct {
 	item  int
 	quest int
 	leve  int
+	duty  int
 	music int
 }
 
@@ -146,6 +147,22 @@ func (a *App) resolveHistoryEntry(rec config.HistoryRecord) (resolvedRecentEntry
 			aliases:  []string{lv.NameZh, lv.NameJa, lv.NameEn, lv.TownName, lv.ClientName, sub},
 		}, true
 
+	case config.RecordKindDuty:
+		d := a.service.GetDutyDetail(rec.ID)
+		if d == nil {
+			return resolvedRecentEntry{}, false
+		}
+		sub := a.formatDutyRowSubtitle(*d)
+		return resolvedRecentEntry{
+			kind:     rec.Kind,
+			id:       rec.ID,
+			title:    d.NameCn,
+			subtitle: sub,
+			meta:     formatDutyRowMeta(*d),
+			iconID:   d.IconID,
+			aliases:  []string{d.NameZh, d.NameJa, d.NameEn, d.NameShort, d.ShortCode, d.ContentTypeName, d.UICategoryName, d.PlaceName, d.ExpansionName, sub},
+		}, true
+
 	case config.RecordKindBGM, config.RecordKindOrchestrion:
 		m := a.service.GetMusicDetail(config.MusicKindOfRecord(rec.Kind), rec.ID)
 		if m == nil {
@@ -189,6 +206,8 @@ func (a *App) filteredRecentEntries() ([]resolvedRecentEntry, recentCounts) {
 			counts.quest++
 		case config.RecordKindLeve:
 			counts.leve++
+		case config.RecordKindDuty:
+			counts.duty++
 		case config.RecordKindBGM, config.RecordKindOrchestrion:
 			counts.music++
 		}
@@ -238,6 +257,7 @@ func (a *App) selectRecentEntry(kind config.RecordKind, id int) {
 	a.recentQuestCutscenes = nil
 	a.recentQuestCutscenesLoading = false
 	a.recentLeve = nil
+	a.recentDuty = nil
 	a.recentMusicDetail = nil
 
 	switch kind {
@@ -270,6 +290,9 @@ func (a *App) selectRecentEntry(kind config.RecordKind, id int) {
 	case config.RecordKindLeve:
 		a.recentLeve = a.service.GetLeveDetail(id)
 		a.recentLeveScroll.Y = 0
+	case config.RecordKindDuty:
+		a.recentDuty = a.service.GetDutyDetail(id)
+		a.recentDutyScroll.Y = 0
 	case config.RecordKindBGM, config.RecordKindOrchestrion:
 		a.recentMusicDetail = a.service.GetMusicDetail(config.MusicKindOfRecord(kind), id)
 		a.recentMusicScroll.Y = 0
@@ -279,6 +302,28 @@ func (a *App) selectRecentEntry(kind config.RecordKind, id int) {
 			a.prepareMusicDetailSlot(&a.recentMusicAudioSlot, a.recentMusicDetail, func() bool {
 				return a.recentSelectedKind == targetKind && a.recentSelectedID == targetID
 			})
+		}
+	}
+}
+
+func (a *App) restoreRecentSelection() {
+	if a.service == nil {
+		return
+	}
+	rec := a.records.LastVisited.Recent
+	if rec == nil || rec.ID <= 0 {
+		return
+	}
+	filtered, _ := a.filteredRecentEntries()
+	for idx, entry := range filtered {
+		if entry.kind == rec.Kind && entry.id == rec.ID {
+			page := idx/30 + 1
+			a.recentPage = page
+			a.recentPageStr = strconv.Itoa(page)
+			a.recentSelectedKind = rec.Kind
+			a.recentSelectedID = rec.ID
+			a.scrollRecentListKey = fmt.Sprintf("%s:%d", rec.Kind, rec.ID)
+			return
 		}
 	}
 }
@@ -298,6 +343,7 @@ func (a *App) ensureRecentSelection() {
 		a.recentQuestCutscenes = nil
 		a.recentQuestCutscenesLoading = false
 		a.recentLeve = nil
+		a.recentDuty = nil
 		a.recentMusicDetail = nil
 		a.recentMusicAudioSlot = musicAudioSlot{}
 		return
@@ -318,6 +364,10 @@ func (a *App) ensureRecentSelection() {
 					}
 				case config.RecordKindLeve:
 					if a.recentLeve != nil {
+						return
+					}
+				case config.RecordKindDuty:
+					if a.recentDuty != nil {
 						return
 					}
 				case config.RecordKindBGM, config.RecordKindOrchestrion:
@@ -359,6 +409,9 @@ func (a *App) refreshRecentAndFavoriteDetails() {
 	if a.favSelectedLeveID > 0 {
 		a.selectFavoriteLeve(a.favSelectedLeveID, false)
 	}
+	if a.favSelectedDutyID > 0 {
+		a.selectFavoriteDuty(a.favSelectedDutyID, false)
+	}
 	if a.favMusicDetail != nil {
 		a.selectFavoriteMusic(a.favMusicDetail.Kind, a.favMusicDetail.ID, false)
 	}
@@ -382,6 +435,8 @@ func (a *App) recentKindTag(kind config.RecordKind) (string, pillKind) {
 		return a.t("recent.tag_quest"), pillWarning
 	case config.RecordKindLeve:
 		return a.t("recent.tag_leve"), pillPositive
+	case config.RecordKindDuty:
+		return a.t("recent.tag_duty"), pillWarning
 	case config.RecordKindBGM, config.RecordKindOrchestrion:
 		return a.t("recent.tag_music"), pillAccent
 	default:
@@ -449,6 +504,7 @@ func (a *App) renderRecentListPane(c *ui.Context) {
 				{"item", a.t("recent.filter_item"), counts.item},
 				{"quest", a.t("recent.filter_quest"), counts.quest},
 				{"leve", a.t("recent.filter_leve"), counts.leve},
+				{"duty", a.t("recent.filter_duty"), counts.duty},
 				{"music", a.t("recent.filter_music"), counts.music},
 			}
 			ui.Row(c).FillWidth().Gap(4).Wrap().AlignItems(ui.Center).Children(func() {
@@ -533,8 +589,14 @@ func (a *App) renderRecentListPane(c *ui.Context) {
 								})
 							})
 						})
+						rowKey := fmt.Sprintf("%s:%d", e.kind, e.id)
+						if a.scrollRecentListKey != "" && a.scrollRecentListKey == rowKey {
+							row.ScrollIntoView(ui.ScrollIntoViewOptions{Block: ui.ScrollCenter})
+							a.scrollRecentListKey = ""
+						}
 						if row.Clicked() {
 							a.selectRecentEntry(e.kind, e.id)
+							a.persistLastVisitedRecent(e.kind, e.id)
 						}
 					}
 				})
@@ -592,6 +654,17 @@ func (a *App) renderRecentDetailPane(c *ui.Context) {
 			leve:           a.recentLeve,
 			scroll:         &a.recentLeveScroll,
 			onJumpItem:     a.inspectItemFromOtherTab,
+		})
+	case config.RecordKindDuty:
+		a.renderDutyDetailWithOpts(c, dutyDetailPaneOpts{
+			keyPrefix:      "recent-duty",
+			showOpenInMain: true,
+			duty:           a.recentDuty,
+			scroll:         &a.recentDutyScroll,
+			onJumpItem:     a.inspectItemFromOtherTab,
+			onJumpQuest:    a.inspectQuestFromOtherTab,
+			onJumpDuty:     a.inspectDutyFromOtherTab,
+			onJumpBGM:      a.inspectBGMFromOtherTab,
 		})
 	case config.RecordKindBGM, config.RecordKindOrchestrion:
 		targetKind := a.recentSelectedKind

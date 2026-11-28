@@ -519,13 +519,13 @@ func TestIconsVersionDiffSeparatePartitionAndVisualCards(t *testing.T) {
 		case app.t("diff.entity_bgm"):
 			diffBGMChip = info.Bounds
 			foundDiffBGMChip = true
-		case app.t("diff.entity_achievement"):
+		case app.t("diff.entity_duty"):
 			diffAchChip = info.Bounds
 			foundDiffAchChip = true
 		}
 	}
 	if !foundDiffBGMChip || !foundDiffAchChip {
-		t.Fatalf("未在同一行筛选栏找到「成就」或「音乐」分组按钮: ach=%v bgm=%v", foundDiffAchChip, foundDiffBGMChip)
+		t.Fatalf("未在同一行筛选栏找到「副本」或「音乐」分组按钮: duty=%v bgm=%v", foundDiffAchChip, foundDiffBGMChip)
 	}
 	normalGap := diffBGMChip.X - (diffAchChip.X + diffAchChip.W)
 	iconSepGap := diffIconChip.X - (diffBGMChip.X + diffBGMChip.W)

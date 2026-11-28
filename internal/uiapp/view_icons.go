@@ -171,6 +171,38 @@ func (a *App) refreshIcons(resetScroll bool) {
 	}
 }
 
+func (a *App) restorePersistedIconSelection() bool {
+	if a.service == nil || !a.service.IconsReady() || a.records.LastVisited.IconID == nil {
+		return false
+	}
+	targetID := *a.records.LastVisited.IconID
+	if targetID < 0 || a.service.GetIconDetail(targetID) == nil {
+		return false
+	}
+	if a.records.LastVisited.IconGroupID != nil {
+		grp := *a.records.LastVisited.IconGroupID
+		if grp >= 0 && a.hasIconGroup(grp) {
+			a.iconQuery.GroupID = grp
+		} else {
+			a.iconQuery.GroupID = -1
+		}
+	} else {
+		a.iconQuery.GroupID = -1
+	}
+	a.selectedIconID = targetID
+	a.refreshIcons(false)
+	if a.iconGridSelIdx < 0 {
+		a.iconQuery.GroupID = -1
+		a.selectedIconID = targetID
+		a.refreshIcons(false)
+	}
+	if a.iconGridSelIdx >= 0 {
+		a.iconGridState.ScrollIntoView(a.iconGridSelIdx)
+		a.iconPendingScrollToSel = true
+	}
+	return a.selectedIconID == targetID
+}
+
 func (a *App) selectIconGroup(groupID int) {
 	if groupID >= 0 {
 		groupID = sqpack.IconGroupID(groupID)
@@ -183,6 +215,9 @@ func (a *App) selectIconGroup(groupID int) {
 	a.iconQuery.GroupID = groupID
 	a.iconExportTaskCountKey = ""
 	a.refreshIcons(true)
+	if a.selectedIconID >= 0 {
+		a.persistLastVisitedIcon(a.selectedIconID, a.iconQuery.GroupID)
+	}
 }
 
 func (a *App) selectIconEntry(entry gamedata.IconEntry, keepVariant bool) {
@@ -622,6 +657,10 @@ func (a *App) renderIconGridPane(c *ui.Context) {
 			}
 			return ""
 		}
+		if a.iconPendingScrollToSel && a.iconGridSelIdx >= 0 && a.iconGridSelIdx < len(items) {
+			a.iconGridState.ScrollIntoView(a.iconGridSelIdx)
+			a.iconPendingScrollToSel = false
+		}
 
 		langTag := string(a.Language())
 		ui.Box(c).Grow(1).Shrink(1).FillWidth().MinHeight(0).Padding(8, 12).Children(func() {
@@ -663,9 +702,11 @@ func (a *App) renderIconGridPane(c *ui.Context) {
 
 			if grid.Changed() && a.iconGridSelIdx >= 0 && a.iconGridSelIdx < len(items) {
 				a.selectIconEntry(items[a.iconGridSelIdx], false)
+				a.persistLastVisitedIcon(a.selectedIconID, a.iconQuery.GroupID)
 			}
 			if grid.Submitted() && a.iconGridSelIdx >= 0 && a.iconGridSelIdx < len(items) {
 				a.selectIconEntry(items[a.iconGridSelIdx], false)
+				a.persistLastVisitedIcon(a.selectedIconID, a.iconQuery.GroupID)
 				a.openIconInspectorLightbox()
 			}
 		})
@@ -881,6 +922,8 @@ func (a *App) iconUsageKindBadge(kind string) (string, pillKind) {
 		return a.t("icons.usage_kind_achievement"), pillPositive
 	case "leve":
 		return a.t("icons.usage_kind_leve"), pillWarning
+	case "duty":
+		return a.t("icons.usage_kind_duty"), pillAccent
 	default:
 		return kind, pillOutline
 	}
@@ -896,6 +939,8 @@ func (a *App) openIconUsageRef(u gamedata.IconUsageRef) {
 		a.inspectAchievementFromOtherTab(u.ID, 0)
 	case "leve":
 		a.inspectLeveFromOtherTab(u.ID)
+	case "duty":
+		a.inspectDutyFromOtherTab(u.ID)
 	}
 }
 

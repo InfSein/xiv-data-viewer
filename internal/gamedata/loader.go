@@ -201,6 +201,13 @@ type Store struct {
 	AchievementCategoryList  []AchievementCategoryInfo
 	TotalTitles              int
 
+	// 副本（ContentFinderCondition）索引
+	Duties               []DutyEntry
+	DutyByID             map[int]DutyEntry
+	DutyTypeList         []DutyTypeInfo
+	DutyExpansionList    []DutyExpansionInfo
+	InstanceContentToCFC map[int]int
+
 	// 音乐（游戏 BGM 与管弦乐琴）索引
 	Music              []MusicEntry
 	BGMs               []MusicEntry
@@ -274,6 +281,11 @@ type rawLangNoneSheets struct {
 	paramGrows                   *sqpack.SchemaSheet
 	beastRankBonuses             *sqpack.SchemaSheet
 	instanceContents             *sqpack.SchemaSheet
+	instanceContentBuffs         *sqpack.SchemaSheet
+	contentMemberTypes           *sqpack.SchemaSheet
+	publicContents               *sqpack.SchemaSheet
+	partyContents                *sqpack.SchemaSheet
+	dawnContents                 *sqpack.SchemaSheet
 	craftLeves                   *sqpack.SchemaSheet
 	gatheringLeves               *sqpack.SchemaSheet
 	gatheringLeveRoutes          *sqpack.SchemaSheet
@@ -352,6 +364,13 @@ type rawPrimaryLangSheets struct {
 	emotes                     *sqpack.SchemaSheet
 	generalActions             *sqpack.SchemaSheet
 	contentFinderConditions    *sqpack.SchemaSheet
+	contentFinderConditionsCn  *sqpack.SchemaSheet
+	contentFinderConditionsEn  *sqpack.SchemaSheet
+	contentFinderConditionsJa  *sqpack.SchemaSheet
+	cfcTransients              *sqpack.SchemaSheet
+	contentTypes               *sqpack.SchemaSheet
+	contentUICategories        *sqpack.SchemaSheet
+	contentRoulettes           *sqpack.SchemaSheet
 	eobjNames                  *sqpack.SchemaSheet
 	levesPrimary               *sqpack.SchemaSheet
 	levesCn                    *sqpack.SchemaSheet
@@ -761,6 +780,11 @@ func loadGameDataStoreCore(in coreStoreLoadInput) (*Store, error) {
 		beastTribes, beastRankBonuses, beastReputationRanks        *sqpack.SchemaSheet
 		grandCompanies, exVersions, mounts, actions, emotes        *sqpack.SchemaSheet
 		generalActions, instanceContents, contentFinderConditions  *sqpack.SchemaSheet
+		contentFinderConditionsCn, contentFinderConditionsEn       *sqpack.SchemaSheet
+		contentFinderConditionsJa, cfcTransients                   *sqpack.SchemaSheet
+		contentTypes, contentUICategories, contentRoulettes        *sqpack.SchemaSheet
+		contentMemberTypes, instanceContentBuffs                   *sqpack.SchemaSheet
+		publicContents, partyContents, dawnContents                *sqpack.SchemaSheet
 		eobjNames                                                  *sqpack.SchemaSheet
 		levesPrimary, levesCn, levesEn, levesJa                    *sqpack.SchemaSheet
 		craftLeves, gatheringLeves, gatheringLeveRoutes            *sqpack.SchemaSheet
@@ -844,6 +868,17 @@ func loadGameDataStoreCore(in coreStoreLoadInput) (*Store, error) {
 		})
 	}
 
+	loadSchemaOptional := func(reader sqpack.FileReader, sheet string, lang sqpack.Language, fields []string, dst **sqpack.SchemaSheet) {
+		if reader == nil || schemasFS == nil {
+			return
+		}
+		tasks = append(tasks, func() {
+			if s, err := sqpack.LoadSheetWithSchema(reader, schemasFS, sheet, lang, fields); err == nil {
+				*dst = s
+			}
+		})
+	}
+
 	loadSchemaSub := func(reader sqpack.FileReader, sheet string, lang sqpack.Language, dst **sqpack.SchemaSubrowSheet) {
 		if reader == nil || schemasFS == nil {
 			return
@@ -896,6 +931,11 @@ func loadGameDataStoreCore(in coreStoreLoadInput) (*Store, error) {
 		paramGrows = bn.paramGrows
 		beastRankBonuses = bn.beastRankBonuses
 		instanceContents = bn.instanceContents
+		instanceContentBuffs = bn.instanceContentBuffs
+		contentMemberTypes = bn.contentMemberTypes
+		publicContents = bn.publicContents
+		partyContents = bn.partyContents
+		dawnContents = bn.dawnContents
 		craftLeves = bn.craftLeves
 		gatheringLeves = bn.gatheringLeves
 		gatheringLeveRoutes = bn.gatheringLeveRoutes
@@ -942,7 +982,7 @@ func loadGameDataStoreCore(in coreStoreLoadInput) (*Store, error) {
 		loadSheet(primaryEXD, "SpearfishingNotebook", sqpack.LangNone, nil, &spearfishingNotebooks)
 		loadSub(primaryEXD, "GilShopItem", sqpack.LangNone, &gilShopItems)
 		loadSub(primaryEXD, "GCScripShopItem", sqpack.LangNone, &gcScripShopItems)
-		loadSheet(primaryEXD, "TomestonesItem", sqpack.LangNone, colsCol02, &tomestonesItems)
+		loadSheet(primaryEXD, "TomestonesItem", sqpack.LangNone, nil, &tomestonesItems)
 		loadSheet(primaryEXD, "ENpcBase", sqpack.LangNone, colsENpcBase, &enpcBases)
 		loadSheet(primaryEXD, "PreHandler", sqpack.LangNone, colsCol2, &preHandlers)
 		loadSheet(primaryEXD, "InclusionShop", sqpack.LangNone, nil, &inclusionShops)
@@ -958,7 +998,12 @@ func loadGameDataStoreCore(in coreStoreLoadInput) (*Store, error) {
 			loadSchema(primaryEXD, "EventIconType", sqpack.LangNone, []string{"NpcIconAvailable"}, &eventIconTypes)
 			loadSchema(primaryEXD, "ParamGrow", sqpack.LangNone, []string{"ExpToNext", "ScaledQuestXP"}, &paramGrows)
 			loadSchema(primaryEXD, "BeastRankBonus", sqpack.LangNone, nil, &beastRankBonuses)
-			loadSchema(primaryEXD, "InstanceContent", sqpack.LangNone, []string{"ContentFinderCondition", "BGM", "WinBGM"}, &instanceContents)
+			loadSchema(primaryEXD, "InstanceContent", sqpack.LangNone, instanceContentNeededFields, &instanceContents)
+			loadSchemaOptional(primaryEXD, "InstanceContentBuff", sqpack.LangNone, []string{"EchoStart", "EchoDeath"}, &instanceContentBuffs)
+			loadSchema(primaryEXD, "ContentMemberType", sqpack.LangNone, nil, &contentMemberTypes)
+			loadSchemaOptional(primaryEXD, "PublicContent", sqpack.LangNone, []string{"TimeLimit"}, &publicContents)
+			loadSchemaOptional(primaryEXD, "PartyContent", sqpack.LangNone, []string{"TimeLimit"}, &partyContents)
+			loadSchemaOptional(primaryEXD, "DawnContent", sqpack.LangNone, []string{"Content"}, &dawnContents)
 			loadSchema(primaryEXD, "CraftLeve", sqpack.LangNone, nil, &craftLeves)
 			loadSchema(primaryEXD, "GatheringLeve", sqpack.LangNone, nil, &gatheringLeves)
 			loadSchema(primaryEXD, "GatheringLeveRoute", sqpack.LangNone, nil, &gatheringLeveRoutes)
@@ -1040,6 +1085,13 @@ func loadGameDataStoreCore(in coreStoreLoadInput) (*Store, error) {
 		emotes = bp.emotes
 		generalActions = bp.generalActions
 		contentFinderConditions = bp.contentFinderConditions
+		contentFinderConditionsCn = bp.contentFinderConditionsCn
+		contentFinderConditionsEn = bp.contentFinderConditionsEn
+		contentFinderConditionsJa = bp.contentFinderConditionsJa
+		cfcTransients = bp.cfcTransients
+		contentTypes = bp.contentTypes
+		contentUICategories = bp.contentUICategories
+		contentRoulettes = bp.contentRoulettes
 		eobjNames = bp.eobjNames
 		levesPrimary = bp.levesPrimary
 		levesCn = bp.levesCn
@@ -1139,6 +1191,7 @@ func loadGameDataStoreCore(in coreStoreLoadInput) (*Store, error) {
 				loadSchema(cnEXD, "Quest", sqpack.LangChineseSimplified, []string{"Name"}, &questsCn)
 				loadSchema(cnEXD, "Leve", sqpack.LangChineseSimplified, []string{"Name"}, &levesCn)
 				loadSchema(cnEXD, "Orchestrion", sqpack.LangChineseSimplified, []string{"Name"}, &orchCn)
+				loadSchemaOptional(cnEXD, "ContentFinderCondition", sqpack.LangChineseSimplified, []string{"Name"}, &contentFinderConditionsCn)
 			}
 			if globalEXD != nil {
 				if primaryLang != sqpack.LangEnglish {
@@ -1146,12 +1199,14 @@ func loadGameDataStoreCore(in coreStoreLoadInput) (*Store, error) {
 					loadSchema(globalEXD, "Leve", sqpack.LangEnglish, []string{"Name"}, &levesEn)
 					loadSchema(globalEXD, "Orchestrion", sqpack.LangEnglish, []string{"Name", "Description"}, &orchEn)
 					loadSchema(globalEXD, "WeddingBGM", sqpack.LangEnglish, []string{"SongName"}, &weddingBGMsEn)
+					loadSchemaOptional(globalEXD, "ContentFinderCondition", sqpack.LangEnglish, []string{"Name"}, &contentFinderConditionsEn)
 				}
 				if primaryLang != sqpack.LangJapanese {
 					loadSchema(globalEXD, "Quest", sqpack.LangJapanese, []string{"Name"}, &questsJa)
 					loadSchema(globalEXD, "Leve", sqpack.LangJapanese, []string{"Name"}, &levesJa)
 					loadSchema(globalEXD, "Orchestrion", sqpack.LangJapanese, []string{"Name", "Description"}, &orchJa)
 					loadSchema(globalEXD, "WeddingBGM", sqpack.LangJapanese, []string{"SongName"}, &weddingBGMsJa)
+					loadSchemaOptional(globalEXD, "ContentFinderCondition", sqpack.LangJapanese, []string{"Name"}, &contentFinderConditionsJa)
 				}
 			}
 			loadSchema(primaryEXD, "JournalGenre", primaryLang, []string{"Name", "Icon", "JournalCategory"}, &journalGenres)
@@ -1167,7 +1222,11 @@ func loadGameDataStoreCore(in coreStoreLoadInput) (*Store, error) {
 			loadSchema(primaryEXD, "Action", primaryLang, []string{"Name", "Icon"}, &actions)
 			loadSchema(primaryEXD, "Emote", primaryLang, []string{"Name", "Icon"}, &emotes)
 			loadSchema(primaryEXD, "GeneralAction", primaryLang, []string{"Name", "Icon"}, &generalActions)
-			loadSchema(primaryEXD, "ContentFinderCondition", primaryLang, []string{"Name", "Icon"}, &contentFinderConditions)
+			loadSchema(primaryEXD, "ContentFinderCondition", primaryLang, cfcNeededFields, &contentFinderConditions)
+			loadSchemaOptional(primaryEXD, "ContentFinderConditionTransient", primaryLang, []string{"Description"}, &cfcTransients)
+			loadSchema(primaryEXD, "ContentType", primaryLang, []string{"Name", "Icon", "IconDutyFinder"}, &contentTypes)
+			loadSchemaOptional(primaryEXD, "ContentUICategory", primaryLang, []string{"Name"}, &contentUICategories)
+			loadSchemaOptional(primaryEXD, "ContentRoulette", primaryLang, []string{"Name", "Category"}, &contentRoulettes)
 			loadSchema(primaryEXD, "EObjName", primaryLang, []string{"Singular"}, &eobjNames)
 
 			loadSchema(primaryEXD, "Leve", primaryLang, nil, &levesPrimary)
@@ -1324,6 +1383,7 @@ func loadGameDataStoreCore(in coreStoreLoadInput) (*Store, error) {
 		levesEn = levesPrimary
 		orchEn = orchPrimary
 		weddingBGMsEn = weddingBGMs
+		contentFinderConditionsEn = contentFinderConditions
 	case sqpack.LangJapanese:
 		itemsJa = itemsPrimary
 		achievementsJa = achievementsPrimary
@@ -1332,6 +1392,7 @@ func loadGameDataStoreCore(in coreStoreLoadInput) (*Store, error) {
 		levesJa = levesPrimary
 		orchJa = orchPrimary
 		weddingBGMsJa = weddingBGMs
+		contentFinderConditionsJa = contentFinderConditions
 	}
 
 	// 构建基础字典映射
@@ -1405,11 +1466,16 @@ func loadGameDataStoreCore(in coreStoreLoadInput) (*Store, error) {
 	}
 
 	tomestoneByIndex := make(map[int]int)
+	tomestoneByType := make(map[int]int)
 	for _, row := range tomestonesItems {
 		itemID := row.IntAt(0)
+		tomeType := row.IntAt(1)
 		idx := row.IntAt(2)
 		if itemID > 0 && idx > 0 {
 			tomestoneByIndex[idx] = itemID
+		}
+		if itemID > 0 && tomeType > 0 {
+			tomestoneByType[tomeType] = itemID
 		}
 	}
 
@@ -2154,6 +2220,51 @@ func loadGameDataStoreCore(in coreStoreLoadInput) (*Store, error) {
 	}()
 	phase3WG.Wait()
 
+	// 构建副本索引（依赖任务与音乐索引以建立解锁任务与 BGM 双向跳转）
+	tColsDuty := resolveSchemaColumnIndexes(primaryEXD, schemasFS, "TerritoryType", "PlaceName", "PlaceNameZone", "PlaceNameRegion", "BGM")
+	territoryPlaceCol, territoryZoneCol, territoryRegionCol, territoryBGMCol := -1, -1, -1, -1
+	if tColsDuty != nil {
+		territoryPlaceCol = tColsDuty["PlaceName"]
+		territoryZoneCol = tColsDuty["PlaceNameZone"]
+		territoryRegionCol = tColsDuty["PlaceNameRegion"]
+		territoryBGMCol = tColsDuty["BGM"]
+	}
+	dutyIdx := buildDutyData(dutyLoaderInput{
+		appLang:              appLang,
+		primaryReader:        primaryEXD,
+		schemasFS:            schemasFS,
+		cfcPrimary:           contentFinderConditions,
+		cfcCn:                contentFinderConditionsCn,
+		cfcEn:                contentFinderConditionsEn,
+		cfcJa:                contentFinderConditionsJa,
+		cfcTransients:        cfcTransients,
+		contentTypes:         contentTypes,
+		contentUICategories:  contentUICategories,
+		contentMemberTypes:   contentMemberTypes,
+		contentRoulettes:     contentRoulettes,
+		instanceContents:     instanceContents,
+		instanceContentBuffs: instanceContentBuffs,
+		publicContents:       publicContents,
+		partyContents:        partyContents,
+		dawnContents:         dawnContents,
+		exVersions:           exVersions,
+		questsPrimary:        questsPrimary,
+		questByID:            questIdx.questByID,
+		classJobCategories:   classJobCategories,
+		territoryTypes:       territoryTypes,
+		maps:                 maps,
+		placeNames:           placeNames,
+		tomestoneByType:      tomestoneByType,
+		itemMeta:             itemMeta,
+		bgmByID:              musicIdx.bgmByID,
+		bgmSituations:        bgmSituations,
+		orchByFile:           orchByFile,
+		territoryBGMCol:      territoryBGMCol,
+		territoryPlaceCol:    territoryPlaceCol,
+		territoryZoneCol:     territoryZoneCol,
+		territoryRegionCol:   territoryRegionCol,
+	})
+
 	var iconIdx iconIndices
 	iconsReady := true
 	if !in.skipIcons {
@@ -2170,6 +2281,7 @@ func loadGameDataStoreCore(in coreStoreLoadInput) (*Store, error) {
 				achievements:    achievements,
 				quests:          questIdx.quests,
 				leves:           leveIdx.leves,
+				duties:          dutyIdx.duties,
 			})
 		}
 	}
@@ -2252,6 +2364,11 @@ func loadGameDataStoreCore(in coreStoreLoadInput) (*Store, error) {
 			paramGrows:                   paramGrows,
 			beastRankBonuses:             beastRankBonuses,
 			instanceContents:             instanceContents,
+			instanceContentBuffs:         instanceContentBuffs,
+			contentMemberTypes:           contentMemberTypes,
+			publicContents:               publicContents,
+			partyContents:                partyContents,
+			dawnContents:                 dawnContents,
 			craftLeves:                   craftLeves,
 			gatheringLeves:               gatheringLeves,
 			gatheringLeveRoutes:          gatheringLeveRoutes,
@@ -2335,6 +2452,13 @@ func loadGameDataStoreCore(in coreStoreLoadInput) (*Store, error) {
 			emotes:                     emotes,
 			generalActions:             generalActions,
 			contentFinderConditions:    contentFinderConditions,
+			contentFinderConditionsCn:  contentFinderConditionsCn,
+			contentFinderConditionsEn:  contentFinderConditionsEn,
+			contentFinderConditionsJa:  contentFinderConditionsJa,
+			cfcTransients:              cfcTransients,
+			contentTypes:               contentTypes,
+			contentUICategories:        contentUICategories,
+			contentRoulettes:           contentRoulettes,
 			eobjNames:                  eobjNames,
 			levesPrimary:               levesPrimary,
 			levesCn:                    levesCn,
@@ -2455,6 +2579,11 @@ func loadGameDataStoreCore(in coreStoreLoadInput) (*Store, error) {
 		AchievementKindList:            achievementKindList,
 		AchievementCategoryList:        achievementCategoryList,
 		TotalTitles:                    totalTitles,
+		Duties:                         dutyIdx.duties,
+		DutyByID:                       dutyIdx.dutyByID,
+		DutyTypeList:                   dutyIdx.typeList,
+		DutyExpansionList:              dutyIdx.expList,
+		InstanceContentToCFC:           dutyIdx.icToCFCMap,
 		Music:                          musicIdx.music,
 		BGMs:                           musicIdx.bgms,
 		Orchestrions:                   musicIdx.orchestrions,

@@ -100,7 +100,13 @@ func (a *App) selectMusicInternal(kind string, id int, record bool) {
 	a.musicDetail = detail
 	a.musicDetailScroll.Y = 0
 	if record {
-		a.recordRecent(config.MusicRecordKind(detail.Kind), detail.ID)
+		recKind := config.MusicRecordKind(detail.Kind)
+		cur := a.records.LastVisited.Music
+		changed := cur == nil || cur.Kind != recKind || cur.ID != detail.ID
+		a.records.LastVisited.Music = &config.RecordRef{Kind: recKind, ID: detail.ID}
+		if !a.recordRecent(recKind, detail.ID) && changed {
+			a.saveRecordsAsync()
+		}
 	}
 	targetKey := detail.Key
 	a.prepareMusicDetailSlot(&a.musicAudioSlot, detail, func() bool {
@@ -843,7 +849,7 @@ func (a *App) renderMusicPlayerSection(c *ui.Context, keyPrefix string, slot *mu
 						icon:     icoStop,
 						disabled: !isCurrentTrack,
 					}) {
-						a.musicPlayer.Stop(a.win)
+						a.stopMusicPlayback()
 						slot.seekPos = 0
 					}
 
@@ -1144,7 +1150,8 @@ func (a *App) renderMusicUsagesSection(c *ui.Context, keyPrefix string, slot *mu
 				}
 				rowKey := fmt.Sprintf("%s-usage-%s-%d-%d", keyPrefix, u.Kind, u.RefID, i)
 				canJumpLeve := u.Kind == "leve" && u.RefID > 0
-				if canJumpLeve {
+				canJumpDuty := u.Kind == "duty" && u.RefID > 0 && a.service != nil && a.service.GetDutyDetail(u.RefID) != nil
+				if canJumpLeve || canJumpDuty {
 					btn := ui.ButtonBase(c.Key(rowKey)).
 						FillWidth().Padding(8, 4).Gap(8).Radius(t.radius.md).
 						AlignItems(ui.Center).Cursor(ui.CursorPointer).Transition(colorTransition(motionFast))
@@ -1155,7 +1162,11 @@ func (a *App) renderMusicUsagesSection(c *ui.Context, keyPrefix string, slot *mu
 						a.renderMusicUsageRowContent(c, u, true)
 					})
 					if btn.Clicked() {
-						a.inspectLeveFromOtherTab(u.RefID)
+						if canJumpDuty {
+							a.inspectDutyFromOtherTab(u.RefID)
+						} else {
+							a.inspectLeveFromOtherTab(u.RefID)
+						}
 					}
 				} else {
 					ui.Row(c).FillWidth().Padding(8, 4).Gap(8).AlignItems(ui.Center).Children(func() {

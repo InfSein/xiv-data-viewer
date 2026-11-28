@@ -26,18 +26,26 @@ type musicPlayerSnapshot struct {
 	ErrText  string
 }
 
+// Active 返回当前是否存在正在播放或已暂停（尚未停止）的音频会话。
+func (s musicPlayerSnapshot) Active() bool {
+	return s.HasTrack && (s.Playing || s.Paused)
+}
+
 // musicPlayer 封装基于 mygo/audio 的纯 Go Ogg Vorbis 音频流播放器。
 type musicPlayer struct {
-	mu       sync.Mutex
-	trackKey string
-	detail   *gamedata.MusicAudioDetail
-	player   *audio.Player
-	volume   float64
-	muted    bool
-	loop     bool
-	playing  bool
-	paused   bool
-	errText  string
+	mu        sync.Mutex
+	trackKey  string
+	detail    *gamedata.MusicAudioDetail
+	player    *audio.Player
+	mockTrack bool
+	mockPos   time.Duration
+	mockDur   time.Duration
+	volume    float64
+	muted     bool
+	loop      bool
+	playing   bool
+	paused    bool
+	errText   string
 }
 
 func newMusicPlayer() *musicPlayer {
@@ -98,6 +106,9 @@ func (mp *musicPlayer) PlayDetail(trackKey string, detail *gamedata.MusicAudioDe
 	mp.mu.Lock()
 	oldPlayer := mp.player
 	mp.player = nil
+	mp.mockTrack = false
+	mp.mockPos = 0
+	mp.mockDur = 0
 	mp.playing = false
 	mp.paused = false
 	mp.errText = ""
@@ -169,8 +180,22 @@ func (mp *musicPlayer) TogglePlayPause(win *mygo.Window) bool {
 	mp.mu.Lock()
 	p := mp.player
 	if p == nil {
+		if !mp.mockTrack {
+			mp.mu.Unlock()
+			return false
+		}
+		if mp.playing {
+			mp.playing = false
+			mp.paused = true
+		} else {
+			mp.playing = true
+			mp.paused = false
+		}
 		mp.mu.Unlock()
-		return false
+		if win != nil {
+			win.Invalidate()
+		}
+		return true
 	}
 	if p.Playing() {
 		p.Pause()
@@ -195,6 +220,9 @@ func (mp *musicPlayer) Stop(win *mygo.Window) {
 	}
 	mp.mu.Lock()
 	p := mp.player
+	mp.mockTrack = false
+	mp.mockPos = 0
+	mp.mockDur = 0
 	mp.playing = false
 	mp.paused = false
 	mp.mu.Unlock()
@@ -212,15 +240,23 @@ func (mp *musicPlayer) Seek(pos time.Duration) {
 	if mp == nil {
 		return
 	}
+	if pos < 0 {
+		pos = 0
+	}
 	mp.mu.Lock()
 	p := mp.player
 	d := mp.detail
+	if p == nil && mp.mockTrack {
+		if mp.mockDur > 0 && pos > mp.mockDur {
+			pos = mp.mockDur
+		}
+		mp.mockPos = pos
+		mp.mu.Unlock()
+		return
+	}
 	mp.mu.Unlock()
 	if p == nil {
 		return
-	}
-	if pos < 0 {
-		pos = 0
 	}
 	if dur := p.Duration(); dur > 0 && pos > dur {
 		pos = dur
@@ -294,7 +330,7 @@ func (mp *musicPlayer) Snapshot() musicPlayerSnapshot {
 	mp.mu.Lock()
 	snap := musicPlayerSnapshot{
 		TrackKey: mp.trackKey,
-		HasTrack: mp.player != nil,
+		HasTrack: mp.player != nil || mp.mockTrack,
 		Playing:  mp.playing,
 		Paused:   mp.paused,
 		Volume:   mp.volume,
@@ -304,6 +340,9 @@ func (mp *musicPlayer) Snapshot() musicPlayerSnapshot {
 	}
 	p := mp.player
 	detail := mp.detail
+	mockTrack := mp.mockTrack
+	mockPos := mp.mockPos
+	mockDur := mp.mockDur
 	mp.mu.Unlock()
 
 	if p != nil {
@@ -313,10 +352,38 @@ func (mp *musicPlayer) Snapshot() musicPlayerSnapshot {
 		if snap.Playing {
 			snap.Paused = false
 		}
+	} else if mockTrack {
+		snap.Position = mockPos
+		snap.Duration = mockDur
 	} else if detail != nil && detail.DurationSec > 0 {
 		snap.Duration = time.Duration(detail.DurationSec * float64(time.Second))
 	}
 	return snap
+}
+
+// setMockPlaybackForTest 在无音频设备的无头测试环境中模拟播放或暂停状态。
+func (mp *musicPlayer) setMockPlaybackForTest(trackKey string, playing bool) {
+	if mp == nil {
+		return
+	}
+	mp.mu.Lock()
+	mp.trackKey = trackKey
+	mp.mockTrack = true
+	mp.playing = playing
+	mp.paused = !playing
+	mp.errText = ""
+	mp.mu.Unlock()
+}
+
+// setMockProgressForTest 在无头测试环境中设置模拟曲目的当前时间与总时长。
+func (mp *musicPlayer) setMockProgressForTest(pos, dur time.Duration) {
+	if mp == nil {
+		return
+	}
+	mp.mu.Lock()
+	mp.mockPos = pos
+	mp.mockDur = dur
+	mp.mu.Unlock()
 }
 
 // Close 释放音频后端资源。
@@ -327,6 +394,9 @@ func (mp *musicPlayer) Close() {
 	mp.mu.Lock()
 	p := mp.player
 	mp.player = nil
+	mp.mockTrack = false
+	mp.mockPos = 0
+	mp.mockDur = 0
 	mp.playing = false
 	mp.paused = false
 	mp.mu.Unlock()

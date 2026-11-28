@@ -21,6 +21,7 @@ type iconBuildInput struct {
 	achievements    []AchievementEntry
 	quests          []QuestEntry
 	leves           []LeveEntry
+	duties          []DutyEntry
 }
 
 type iconIndices struct {
@@ -267,6 +268,10 @@ func buildIconIndex(in iconBuildInput) iconIndices {
 		addUsage(lv.IconIssuer, "leve", lv.ID, lv.NameCn)
 		addUsage(lv.AssignmentTypeIconID, "leve", lv.ID, lv.NameCn)
 	}
+	for _, d := range in.duties {
+		addUsage(d.IconID, "duty", d.ID, d.NameCn)
+		addUsage(d.ImageID, "duty", d.ID, d.NameCn)
+	}
 
 	return iconIndices{
 		icons:             icons,
@@ -430,6 +435,7 @@ func (s *Store) EnsureIconsLoaded() error {
 		achievements:    s.Achievements,
 		quests:          s.Quests,
 		leves:           s.Leves,
+		duties:          s.Duties,
 	})
 
 	s.iconMu.Lock()

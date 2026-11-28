@@ -171,6 +171,9 @@ type DiffSummary struct {
 	ModifiedAchievements      int  `json:"modifiedAchievements"`
 	RemovedAchievements       int  `json:"removedAchievements"`
 	AddedTitles               int  `json:"addedTitles"`
+	AddedDuties               int  `json:"addedDuties"`
+	ModifiedDuties            int  `json:"modifiedDuties"`
+	RemovedDuties             int  `json:"removedDuties"`
 	AddedBGMs                 int  `json:"addedBgms"`
 	ModifiedBGMs              int  `json:"modifiedBgms"`
 	RemovedBGMs               int  `json:"removedBgms"`
@@ -324,6 +327,31 @@ type compactBGMRecord struct {
 	ContentMD5    string
 }
 
+type compactDutyRecord struct {
+	ID                    int
+	NameCn                string
+	NameEn                string
+	NameJa                string
+	IconID                int
+	ContentTypeName       string
+	UICategoryName        string
+	ExpansionName         string
+	ClassJobLevelRequired int
+	ClassJobLevelSync     int
+	ItemLevelRequired     int
+	ItemLevelSync         int
+	TimeLimitMin          int
+	TotalPlayers          int
+	HighEndDuty           bool
+	AllowUndersized       bool
+	HasDutySupport        bool
+	EchoStart             int
+	EchoDeath             int
+	RewardSummary         string
+	RouletteSummary       string
+	BGMSummary            string
+}
+
 type snapshotPayload struct {
 	Meta         VersionBackupMeta
 	RecipeCount  int
@@ -331,6 +359,7 @@ type snapshotPayload struct {
 	Quests       []compactQuestRecord
 	Leves        []compactLeveRecord
 	Achievements []compactAchievementRecord
+	Duties       []compactDutyRecord
 	BGMs         []compactBGMRecord
 	Icons        []compactIconRecord
 }
@@ -1430,6 +1459,7 @@ func (s *Service) compareVersions(query VersionDiffQuery, paginate bool) (Versio
 	allEntries = append(allEntries, diffQuests(lang, fromSnap, toSnap, &summary)...)
 	allEntries = append(allEntries, diffLeves(lang, fromSnap, toSnap, &summary)...)
 	allEntries = append(allEntries, diffAchievements(lang, fromSnap, toSnap, &summary)...)
+	allEntries = append(allEntries, diffDuties(lang, fromSnap, toSnap, &summary)...)
 	allEntries = append(allEntries, diffBGMs(lang, fromSnap, toSnap, &summary)...)
 	iconEntries := diffIcons(lang, fromSnap, toSnap, &summary)
 	if needIcons {
@@ -2121,6 +2151,209 @@ func diffAchievements(lang i18n.Lang, fromSnap, toSnap *snapshotPayload, summary
 	return entries
 }
 
+func dutyCategoryLabel(lang i18n.Lang, d compactDutyRecord) string {
+	ct := nonEmptyOr(d.ContentTypeName, d.UICategoryName)
+	if ct != "" {
+		return i18n.Tf(lang, "backup.duty_cat_type", "type", ct)
+	}
+	return i18n.T(lang, "backup.duty_cat")
+}
+
+func formatDutyLevelDiff(req, sync int) string {
+	if req <= 0 && sync <= 0 {
+		return "-"
+	}
+	if sync > 0 && sync != req {
+		return fmt.Sprintf("Lv.%d (→%d)", req, sync)
+	}
+	return fmt.Sprintf("Lv.%d", req)
+}
+
+func formatDutyIlvlDiff(lang i18n.Lang, req, sync int) string {
+	if req <= 0 && sync <= 0 {
+		return i18n.T(lang, "common.none")
+	}
+	if req > 0 && sync > 0 {
+		return fmt.Sprintf("iLv %d / %d", req, sync)
+	}
+	if req > 0 {
+		return fmt.Sprintf("iLv %d", req)
+	}
+	return fmt.Sprintf("→ iLv %d", sync)
+}
+
+func formatDutyEchoDiff(lang i18n.Lang, start, death int) string {
+	if start <= 0 && death <= 0 {
+		return i18n.T(lang, "common.none")
+	}
+	return fmt.Sprintf("+%d%% / +%d%%", start, death)
+}
+
+func diffDuties(lang i18n.Lang, fromSnap, toSnap *snapshotPayload, summary *DiffSummary) []DiffItemEntry {
+	if len(fromSnap.Duties) == 0 && len(toSnap.Duties) == 0 {
+		return nil
+	}
+	fromMap := make(map[int]compactDutyRecord, len(fromSnap.Duties))
+	for _, d := range fromSnap.Duties {
+		fromMap[d.ID] = d
+	}
+	toMap := make(map[int]compactDutyRecord, len(toSnap.Duties))
+	for _, d := range toSnap.Duties {
+		toMap[d.ID] = d
+	}
+
+	noneStr := i18n.T(lang, "common.none")
+	var entries []DiffItemEntry
+	for _, toD := range toSnap.Duties {
+		fromD, exists := fromMap[toD.ID]
+		if !exists {
+			summary.AddedDuties++
+			var parts []string
+			if toD.ClassJobLevelRequired > 0 {
+				parts = append(parts, fmt.Sprintf("Lv.%d", toD.ClassJobLevelRequired))
+			}
+			if toD.ItemLevelRequired > 0 {
+				parts = append(parts, fmt.Sprintf("iLv %d", toD.ItemLevelRequired))
+			}
+			if toD.ContentTypeName != "" {
+				parts = append(parts, toD.ContentTypeName)
+			}
+			if toD.TotalPlayers > 0 {
+				parts = append(parts, i18n.Tf(lang, "backup.duty_players_val", "count", strconv.Itoa(toD.TotalPlayers)))
+			}
+			entries = append(entries, DiffItemEntry{
+				ID:           toD.ID,
+				EntityType:   "duty",
+				ChangeType:   "added",
+				NameCn:       toD.NameCn,
+				NameEn:       toD.NameEn,
+				NameJa:       toD.NameJa,
+				IconID:       toD.IconID,
+				ItemLevel:    max(toD.ItemLevelRequired, toD.ClassJobLevelRequired),
+				EquipLevel:   toD.ClassJobLevelRequired,
+				CategoryName: dutyCategoryLabel(lang, toD),
+				Changes: []ItemFieldChange{{
+					Field:  "duty",
+					Label:  i18n.T(lang, "backup.duty_added"),
+					Before: noneStr,
+					After:  nonEmptyOr(strings.Join(parts, " · "), toD.NameCn),
+				}},
+			})
+			continue
+		}
+		if changes := diffSingleDuty(lang, fromD, toD); len(changes) > 0 {
+			summary.ModifiedDuties++
+			entries = append(entries, DiffItemEntry{
+				ID:           toD.ID,
+				EntityType:   "duty",
+				ChangeType:   "modified",
+				NameCn:       toD.NameCn,
+				NameEn:       toD.NameEn,
+				NameJa:       toD.NameJa,
+				IconID:       toD.IconID,
+				ItemLevel:    max(toD.ItemLevelRequired, toD.ClassJobLevelRequired),
+				EquipLevel:   toD.ClassJobLevelRequired,
+				CategoryName: dutyCategoryLabel(lang, toD),
+				Changes:      changes,
+			})
+		}
+	}
+
+	for _, fromD := range fromSnap.Duties {
+		if _, exists := toMap[fromD.ID]; !exists {
+			summary.RemovedDuties++
+			entries = append(entries, DiffItemEntry{
+				ID:           fromD.ID,
+				EntityType:   "duty",
+				ChangeType:   "removed",
+				NameCn:       fromD.NameCn,
+				NameEn:       fromD.NameEn,
+				NameJa:       fromD.NameJa,
+				IconID:       fromD.IconID,
+				ItemLevel:    max(fromD.ItemLevelRequired, fromD.ClassJobLevelRequired),
+				EquipLevel:   fromD.ClassJobLevelRequired,
+				CategoryName: dutyCategoryLabel(lang, fromD),
+				Changes: []ItemFieldChange{{
+					Field:  "duty",
+					Label:  i18n.T(lang, "backup.duty_removed"),
+					Before: formatDutyLevelDiff(fromD.ClassJobLevelRequired, fromD.ClassJobLevelSync),
+					After:  i18n.T(lang, "diff.change_removed"),
+				}},
+			})
+		}
+	}
+	return entries
+}
+
+func diffSingleDuty(lang i18n.Lang, before, after compactDutyRecord) []ItemFieldChange {
+	var changes []ItemFieldChange
+	noneStr := i18n.T(lang, "common.none")
+	if before.NameCn != after.NameCn {
+		changes = append(changes, ItemFieldChange{Field: "nameCn", Label: i18n.T(lang, "backup.duty_field_name"), Before: before.NameCn, After: after.NameCn})
+	}
+	if before.ContentTypeName != after.ContentTypeName {
+		changes = append(changes, ItemFieldChange{Field: "contentType", Label: i18n.T(lang, "backup.duty_field_type"), Before: nonEmptyOr(before.ContentTypeName, noneStr), After: nonEmptyOr(after.ContentTypeName, noneStr)})
+	}
+	if before.ClassJobLevelRequired != after.ClassJobLevelRequired || before.ClassJobLevelSync != after.ClassJobLevelSync {
+		changes = append(changes, ItemFieldChange{
+			Field:  "level",
+			Label:  i18n.T(lang, "backup.duty_field_level"),
+			Before: formatDutyLevelDiff(before.ClassJobLevelRequired, before.ClassJobLevelSync),
+			After:  formatDutyLevelDiff(after.ClassJobLevelRequired, after.ClassJobLevelSync),
+		})
+	}
+	if before.ItemLevelRequired != after.ItemLevelRequired || before.ItemLevelSync != after.ItemLevelSync {
+		changes = append(changes, ItemFieldChange{
+			Field:  "itemLevel",
+			Label:  i18n.T(lang, "backup.duty_field_ilvl"),
+			Before: formatDutyIlvlDiff(lang, before.ItemLevelRequired, before.ItemLevelSync),
+			After:  formatDutyIlvlDiff(lang, after.ItemLevelRequired, after.ItemLevelSync),
+		})
+	}
+	if before.TimeLimitMin != after.TimeLimitMin {
+		changes = append(changes, ItemFieldChange{
+			Field:  "timeLimit",
+			Label:  i18n.T(lang, "backup.duty_field_time_limit"),
+			Before: i18n.Tf(lang, "backup.duty_minutes_val", "min", strconv.Itoa(before.TimeLimitMin)),
+			After:  i18n.Tf(lang, "backup.duty_minutes_val", "min", strconv.Itoa(after.TimeLimitMin)),
+		})
+	}
+	if before.TotalPlayers != after.TotalPlayers {
+		changes = append(changes, ItemFieldChange{
+			Field:  "players",
+			Label:  i18n.T(lang, "backup.duty_field_players"),
+			Before: i18n.Tf(lang, "backup.duty_players_val", "count", strconv.Itoa(before.TotalPlayers)),
+			After:  i18n.Tf(lang, "backup.duty_players_val", "count", strconv.Itoa(after.TotalPlayers)),
+		})
+	}
+	if before.AllowUndersized != after.AllowUndersized {
+		y, n := i18n.T(lang, "backup.duty_yes"), i18n.T(lang, "backup.duty_no")
+		changes = append(changes, ItemFieldChange{Field: "allowUndersized", Label: i18n.T(lang, "backup.duty_field_undersized"), Before: boolLabel(before.AllowUndersized, y, n), After: boolLabel(after.AllowUndersized, y, n)})
+	}
+	if before.HasDutySupport != after.HasDutySupport {
+		y, n := i18n.T(lang, "backup.duty_yes"), i18n.T(lang, "backup.duty_no")
+		changes = append(changes, ItemFieldChange{Field: "hasDutySupport", Label: i18n.T(lang, "backup.duty_field_duty_support"), Before: boolLabel(before.HasDutySupport, y, n), After: boolLabel(after.HasDutySupport, y, n)})
+	}
+	if before.EchoStart != after.EchoStart || before.EchoDeath != after.EchoDeath {
+		changes = append(changes, ItemFieldChange{
+			Field:  "echo",
+			Label:  i18n.T(lang, "backup.duty_field_echo"),
+			Before: formatDutyEchoDiff(lang, before.EchoStart, before.EchoDeath),
+			After:  formatDutyEchoDiff(lang, after.EchoStart, after.EchoDeath),
+		})
+	}
+	if before.RewardSummary != after.RewardSummary {
+		changes = append(changes, ItemFieldChange{Field: "rewardSummary", Label: i18n.T(lang, "backup.duty_field_reward"), Before: nonEmptyOr(before.RewardSummary, noneStr), After: nonEmptyOr(after.RewardSummary, noneStr)})
+	}
+	if before.RouletteSummary != after.RouletteSummary {
+		changes = append(changes, ItemFieldChange{Field: "rouletteSummary", Label: i18n.T(lang, "backup.duty_field_roulette"), Before: nonEmptyOr(before.RouletteSummary, noneStr), After: nonEmptyOr(after.RouletteSummary, noneStr)})
+	}
+	if before.BGMSummary != after.BGMSummary {
+		changes = append(changes, ItemFieldChange{Field: "bgmSummary", Label: i18n.T(lang, "backup.duty_field_bgm"), Before: nonEmptyOr(before.BGMSummary, noneStr), After: nonEmptyOr(after.BGMSummary, noneStr)})
+	}
+	return changes
+}
+
 func bgmCategoryLabel(lang i18n.Lang, b compactBGMRecord) string {
 	if b.ExpansionName != "" {
 		return i18n.Tf(lang, "backup.bgm_cat_exp", "exp", b.ExpansionName)
@@ -2559,6 +2792,34 @@ func summarizeLeveRewards(lang i18n.Lang, lv gamedata.LeveEntry) string {
 	return strings.Join(parts, "; ")
 }
 
+func summarizeDutyRewards(lang i18n.Lang, d gamedata.DutyEntry) string {
+	var parts []string
+	for _, r := range d.TomestoneRewards {
+		parts = append(parts, fmt.Sprintf("%s×%d", r.ItemName, r.Amount))
+	}
+	for _, r := range d.BonusTomestoneRewards {
+		parts = append(parts, i18n.Tf(lang, "backup.duty_bonus_tome", "name", r.ItemName, "count", strconv.Itoa(r.Amount)))
+	}
+	if d.ClearExp > 0 {
+		parts = append(parts, i18n.Tf(lang, "common.exp_amount", "amount", strconv.Itoa(d.ClearExp)))
+	}
+	if d.ClearGil > 0 {
+		parts = append(parts, i18n.Tf(lang, "common.gil_amount", "amount", strconv.Itoa(d.ClearGil)))
+	}
+	return strings.Join(parts, ", ")
+}
+
+func summarizeDutyBGMs(bgms []gamedata.DutyBGMRef) string {
+	if len(bgms) == 0 {
+		return ""
+	}
+	parts := make([]string, 0, len(bgms))
+	for _, b := range bgms {
+		parts = append(parts, fmt.Sprintf("%s(#%d)", b.Title, b.BGMID))
+	}
+	return strings.Join(parts, ", ")
+}
+
 func boolPtr(b bool) *bool {
 	v := b
 	return &v
@@ -2677,6 +2938,34 @@ func buildPayloadFromStore(
 		})
 	}
 
+	duties := make([]compactDutyRecord, 0, len(store.Duties))
+	for _, d := range store.Duties {
+		duties = append(duties, compactDutyRecord{
+			ID:                    d.ID,
+			NameCn:                d.NameCn,
+			NameEn:                d.NameEn,
+			NameJa:                d.NameJa,
+			IconID:                d.IconID,
+			ContentTypeName:       d.ContentTypeName,
+			UICategoryName:        d.UICategoryName,
+			ExpansionName:         d.ExpansionName,
+			ClassJobLevelRequired: d.ClassJobLevelRequired,
+			ClassJobLevelSync:     d.ClassJobLevelSync,
+			ItemLevelRequired:     d.ItemLevelRequired,
+			ItemLevelSync:         d.ItemLevelSync,
+			TimeLimitMin:          d.TimeLimitMin,
+			TotalPlayers:          d.TotalPlayers,
+			HighEndDuty:           d.HighEndDuty,
+			AllowUndersized:       d.AllowUndersized,
+			HasDutySupport:        d.HasDutySupport,
+			EchoStart:             d.EchoStart,
+			EchoDeath:             d.EchoDeath,
+			RewardSummary:         summarizeDutyRewards(lang, d),
+			RouletteSummary:       strings.Join(d.Roulettes, ", "),
+			BGMSummary:            summarizeDutyBGMs(d.BGMs),
+		})
+	}
+
 	bgms := make([]compactBGMRecord, 0, len(store.BGMs))
 	if len(store.BGMs) > 0 {
 		var digests map[int]gamedata.BGMDigest
@@ -2717,6 +3006,7 @@ func buildPayloadFromStore(
 		Quests:       quests,
 		Leves:        leves,
 		Achievements: achs,
+		Duties:       duties,
 		BGMs:         bgms,
 		Icons:        icons,
 	}

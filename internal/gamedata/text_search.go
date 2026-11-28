@@ -3391,6 +3391,16 @@ func (s *Service) resolveTextJumpTarget(sheetLower string, rowID int) (string, i
 		if _, ok := s.store.AchievementByID[rowID]; ok {
 			return "achievement", rowID
 		}
+	case "contentfindercondition", "contentfinderconditiontransient":
+		if _, ok := s.store.DutyByID[rowID]; ok {
+			return "duty", rowID
+		}
+	case "instancecontent":
+		if cfcID := s.store.InstanceContentToCFC[rowID]; cfcID > 0 {
+			if _, ok := s.store.DutyByID[cfcID]; ok {
+				return "duty", cfcID
+			}
+		}
 	case "bgm":
 		if _, ok := s.store.BGMByID[rowID]; ok {
 			return "bgm", rowID

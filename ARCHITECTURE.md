@@ -10,7 +10,7 @@
 | `package.json` | 零依赖 npm 快捷脚本入口，提供跨平台一键本地调试 (`npm run dev`)、Windows 构建 (`npm run build`)、静态检查与自动化测试 (`npm test`)。 |
 | `resources/icon.png` / `resources/embed.go` | 1024×1024 透明背景应用图标与 `//go:embed` 资源包；构建时由 MyGo 自动生成 Windows `.exe` 内嵌图标及 NSIS 安装包图标，同时供运行时窗口、任务栏与界面品牌徽标复用。 |
 | `internal/config/config.go` | 管理应用持久化配置（`config.json`），支持界面语言（`language`）、主题与国服/国际服路径只读校验及版本号读取。 |
-| `internal/config/records.go` | 管理持久化最近浏览记录（物品/任务/理符/音乐，上限 500 条）与收藏名单（物品/任务/理符/成就/音乐，区分 `bgm` 与 `orchestrion`），序列化存储于应用数据目录 `history.json`。 |
+| `internal/config/records.go` | 管理持久化最近浏览记录（物品/任务/理符/副本/音乐，上限 500 条）、收藏名单（物品/任务/理符/成就/副本/音乐，区分 `bgm` 与 `orchestrion`）及各页面上次浏览状态 (`LastVisited`)，序列化存储于应用数据目录 `history.json`。 |
 | `internal/i18n/` | 内嵌中文/日语/英语 JSON 词条表与 `{key}` 占位符格式化，提供跨平台非阻塞系统语言自动探测、MyGo BCP 47 映射及副语言展示规则。 |
 | `internal/changelog/` | Keep a Changelog 格式 Markdown 结构化解析器，提取版本号、发布日期、中/英/日语义分类、加粗标题/正文、二级子条目及行内代码与链接。 |
 | `internal/sqpack/hash.go` | 实现 FF14 SqPack 使用的 JamCRC32 哈希及 `.index` / `.index2` 路径哈希计算。 |
@@ -32,6 +32,7 @@
 | `internal/gamedata/cutscene_loader.go` | 关联 `Quest`、`CompleteJournal`、`Cutscene` 与 `EventSystemDefine`，提供任务过场动画与音乐双向反查（含按需解包 `.cutb`/`.luab` 与乐谱标题匹配）。 |
 | `internal/gamedata/quest_text.go` | 按需从 SqPack 只读解析 `quest/xxx/Id` 文本表，按当前主语言提取任务概要、任务目的与剧情对话流并自动匹配说话人名称（带内存有界缓存）。 |
 | `internal/gamedata/leve_loader.go` | 解析 `Leve` 及其四类子表（`CraftLeve`、`GatheringLeve`、`BattleLeve`、`CompanyLeve`）、交纳物品、委托目标与 `LeveRewardItem` 概率奖励池。 |
+| `internal/gamedata/duty_loader.go` | 解析 `ContentFinderCondition`、`ContentFinderConditionTransient`、`ContentType`、`ContentUICategory`、`ContentMemberType`、`ContentRoulette`、`InstanceContent`、`InstanceContentBuff`、`DawnContent` 及 `PublicContent`/`PartyContent`，构建副本分类、资料片、编队规则、神典石/经验金币报酬、开放任务、前置副本与关联 BGM 索引。 |
 | `internal/gamedata/collectables_loader.go` | 解析 `CollectablesShop` 收藏品交易、`SatisfactionNpc`/`SatisfactionSupply` 老主顾及 `HWDCrafterSupply` 苍天街供货三档价值与工票双向索引。 |
 | `internal/gamedata/music_loader.go` | 解析 `BGM`、`BGMSituation`、`BGMSwitch`、`BGMSystemDefine`、`WeddingBGM` 与 `Orchestrion*` 乐谱，联动区域、副本、坐骑、FATE/GATE、理符与乐谱物品，并提供并发 BGM 摘要计算。 |
 | `internal/gamedata/icon_loader.go` | 构建并合并国服/国际服有效图标总索引与每 1000 编号分组摘要（自动隐藏空分组并跳过空编号），关联物品/任务/成就/理符反向引用。 |
@@ -51,19 +52,20 @@
 | `internal/uiapp/icons.go` | 游戏图标与地图贴图的后台异步解码及 MyGo GPU `*ui.Bitmap` 有界缓存。 |
 | `internal/uiapp/app.go` | 客户端顶层状态机，协调首次启动系统语言探测、语言切换与数据源热重载、`modeSetup` 引导、异步加载 (`modeLoading`)、主题持久化、GitHub Release 启动静默/主动更新流程与主工作台 (`modeReady`)。 |
 | `internal/uiapp/view_setup.go` | 单画布聚焦式首次引导选目录页（含欢迎页三语实时切换、区服模式切换、拖拽路径识别与纠错）、三阶段实时加载进度页及居中「设置」中心（含语言切换、主题、路径配置与导出入口）。 |
-| `internal/uiapp/view_workbench.go` | 融合可拖拽顶栏（品牌菜单含导出/快照/主题/设置/检查更新 + 折叠侧栏 + 全局跨模块名称检索浮层与页面跳转 + 右上角全局语言切换）、左侧导航（【数据】物品/任务/理符/成就、【资源】音乐/图标、【历史】最近/收藏、【工具】版本对比/文本检索、更新日志、【设置】及左下角更新就绪重启提醒）及带页内搜索栏的物品双浮起面板。 |
+| `internal/uiapp/view_workbench.go` | 双层顶栏（第一行融合可拖拽标题栏含品牌菜单、折叠侧栏与全局跨模块名称检索浮层；第二行靠右全局控制栏含悬停展开详情面板的条件迷你音乐播放器、浅色/深色主题一键切换、「文A」精简语言切换与项目 GitHub 入口）、左侧导航（【数据】物品/任务/理符/成就/副本、【资源】音乐/图标、【历史】最近/收藏、【工具】版本对比/文本检索、更新日志、【设置】及左下角更新就绪重启提醒）及带页内搜索栏的物品双浮起面板。 |
 | `internal/uiapp/view_changelog.go` | 结构化多语言更新日志页面，按版本卡、发布状态徽章、变更分类标签、标题/正文分层与行内代码高亮展示 `CHANGELOG.md` 及 `docs/CHANGELOG.{en,ja}.md`，支持版本筛选、分类过滤、页内搜索与版本折叠。 |
 | `internal/uiapp/view_detail.go` | 物品阅读器风格悬浮详情面板（支持收藏切换、按当前语言规则展示副语言名称、收藏品交易与老主顾交纳明细、任务/理符关联、成就奖励、商店、配方树、采集倒计时与雇员探险）。 |
 | `internal/uiapp/view_quests.go` | 任务检索与阅读工作台（含内置页内搜索栏、收藏切换、按规则展示副语言名称、横幅插图、前置跳转、关联过场动画与 BGM 直跳及默认折叠防剧透的概要与对话文本）。 |
 | `internal/uiapp/view_leves.go` | 理符检索与阅读工作台（含内置页内搜索栏、收藏切换、按规则展示副语言名称、四分栏筛选、发行点与目标地图坐标及奖励道具池）。 |
 | `internal/uiapp/view_achievements.go` | 悬浮面板成就与称号检索视图（含内置页内搜索栏、表格行内星标收藏切换、按规则展示成就与称号副语言名称、分类联动筛选与奖励道具跳转）。 |
+| `internal/uiapp/view_duties.go` | 副本检索与阅读工作台（含内置页内搜索栏、类型与资料片筛选、快捷分类芯片、收藏切换、副语言名称、横幅插图、参加条件与编队规则、地图预览、神典石与经验报酬直跳、随机任务、开放任务/前置副本及副本音乐直跳）。 |
 | `internal/uiapp/audio_player.go` | 基于 `mygo/audio` 与 `audio/vorbis` 的纯 Go Ogg Vorbis 音频流播放器，支持播放/暂停/停止、拖拽进度、循环区间及音量与静音控制。 |
 | `internal/uiapp/view_music.go` | 「资源 / 音乐」双栏工作台（汇集游戏 BGM 与管弦乐琴曲目、超 50 条自动折叠的使用场景与关联任务直跳、内置试听播放器、循环控制、收藏切换及 `.ogg`/`.scd` 导出，支持复用展示详情）。 |
 | `internal/uiapp/view_icons.go` | 「资源 / 图标」三栏工作台与导出弹窗（左侧每 1000 编号分组且隐藏空组、中央虚拟化图标网格自动跳过空编号、右侧高清/多语言变体属性预览与反向引用跳转，并按 SaintCoinach 规范导出单个 PNG、本地目录或 Zip 压缩包）。 |
-| `internal/uiapp/view_recent.go` | 「最近」浏览记录工作台：汇总最近打开过的物品、任务、理符与音乐（上限 500 条），支持类型筛选、页内搜索、分页与右侧复用对应详情阅读或试听面板。 |
-| `internal/uiapp/view_favorites.go` | 「收藏」工作台：顶部提供物品、任务、理符、成就与音乐五个切换标签页，并分别展示与对应原页面一致的双栏详情/试听或全宽表格界面。 |
+| `internal/uiapp/view_recent.go` | 「最近」浏览记录工作台：汇总最近打开过的物品、任务、理符、副本与音乐（上限 500 条），支持类型筛选、页内搜索、分页与右侧复用对应详情阅读或试听面板。 |
+| `internal/uiapp/view_favorites.go` | 「收藏」工作台：顶部提供物品、任务、理符、成就、副本与音乐六个切换标签页，并分别展示与对应原页面一致的双栏详情/试听或全宽表格界面。 |
 | `internal/uiapp/view_diff.go` / `view_diff_icons.go` / `view_diff_text.go` / `view_diff_export.go` / `latest_badge.go` | 悬浮面板版本快照对比视图（人类可读游戏版本号下拉选择、带全部/已下载/未下载分栏与纯图标操作的 GitHub 快照管理弹窗、异步快照解析加载状态、成就完整对比表格、独立「图标」平铺与缺失数据提示分区、独立「文本」双列对照与多段差异高亮对比分区、统一差异与资源批量导出弹窗、详情一键直跳及全局各模块最新版本新增标记与筛选组件）。 |
-| `internal/uiapp/view_text_search.go` | 「工具 / 文本检索」全量文本检索工作台（支持按需后台异步建索引、顺序模糊与英文双引号连贯精确模式实时指示、命中字符高亮、表格多语言对照列、长文本摘录展开、范围/表分布筛选、分页、一键复制及关联实体详情直跳）。 |
+| `internal/uiapp/view_text_search.go` | 「工具 / 文本检索」全量文本检索工作台（支持启动后后台静默预建索引与加载期进度提示、顺序模糊与英文双引号连贯精确模式实时指示、命中字符高亮、表格多语言对照列、长文本摘录展开、范围/表分布筛选、分页及关联实体详情直跳）。 |
 | `internal/uiapp/view_modals.go` | Godwit 对话框规范地图贴图预览弹窗（带坐标大头针）、全量 CSV 导出弹窗（原生目录/保存对话框 + 细进度条 + 取消控制）及 GitHub Release 检查更新弹窗。 |
 | `.github/workflows/ci.yml` | PR 与非主分支推送自动检查：`mygo.json` 校验、`gofmt`、`go vet`、`mygo vet`、单元测试（含无头 UI 测试）及 Windows `amd64/arm64` 构建验证。 |
 | `.github/workflows/release.yml` | `master` 分支更新或推送 `v*` 标签时自动验证并构建 Windows `amd64/arm64` NSIS 安装包与便携 ZIP，生成 `SHA256SUMS.txt` 并创建/更新 GitHub Release。 |
@@ -93,10 +95,11 @@
   ├──► view_quests.go       (任务检索与详情 + 副语言展示 + 前置任务与奖励跳转)
   ├──► view_leves.go        (理符分类检索 + 副语言展示 + 交纳委托与奖励池)
   ├──► view_achievements.go (成就与称号一览 + 副语言展示 + 星标收藏)
+  ├──► view_duties.go       (副本检索与详情 + 横幅插图 + 参加条件/规则/报酬 + 任务/音乐直跳)
   ├──► view_music.go        (BGM 与管弦乐琴检索、场景出处、audio_player 试听、收藏与导出)
   ├──► view_icons.go        (每 1000 编号图标分组、虚拟化网格、变体预览、引用反查与 SaintCoinach 导出)
-  ├──► view_recent.go       (最近打开的物品/任务/理符/音乐工作台，上限 500 条)
-  ├──► view_favorites.go    (分标签页展示收藏的物品/任务/理符/成就/音乐)
+  ├──► view_recent.go       (最近打开的物品/任务/理符/副本/音乐工作台，上限 500 条)
+  ├──► view_favorites.go    (分标签页展示收藏的物品/任务/理符/成就/副本/音乐)
   ├──► view_diff.go         (版本快照对比；图标与文本独立对比分区分别由 view_diff_icons.go / view_diff_text.go 承接)
   ├──► view_text_search.go  (全量 EXD 文本模糊/精确检索工作台、多语言对照列、命中高亮、分页与实体直跳)
   ├──► view_changelog.go    (三语结构化更新日志展示)
@@ -129,8 +132,8 @@
    - 应用启动阶段跳过全量图标扫描阻塞，进入主界面后再后台静默并发构建全量图标索引；若用户提前进入「图标」页、打开图标导出弹窗或从版本对比直跳某图标，界面展示清晰的加载状态提示并在索引就绪后自动刷新定位。
    - `internal/exporter/icon_exporter.go` 支持多线程解码并以 SaintCoinach `ui/icon/{分组}000/[chs/en/ja/de/fr/hq/]{6位编号}[_hr1].png` 目录结构导出无损 RGBA PNG 到本地目录或流式 Zip 压缩包，弹窗默认全选当前可用变体并提供细粒度过滤。
    - `internal/backup/icon_diff.go` 在版本切换创建快照时对全量图标仅做按偏移顺序的单次 4KB 头与块指纹校验（重复版本秒级复用），并通过内容寻址的 `icon_blobs.dat` / `icon_blobs.idx` 去重存储旧版代表图以支撑「版本对比 → 图标」独立分区中的新增/移除平铺与新旧图标并排对比，且平滑兼容缺少图标记录的历史快照。
-8. **全量 EXD 文本按需极速检索架构**：
-   - `internal/sqpack/text_scan.go` 仅在首次打开「工具 → 文本检索」时按物理归档偏移顺序并发扫描当前已配置客户端的全部核心语言（中/日/英，同客户端后续语言跳过重复无语言通用表）含文本 EXD 表（零堆 string 装箱），不拖慢应用启动速度，并在会话中跨语言切换持久化复用。
+8. **全量 EXD 文本后台静默预建与极速检索架构**：
+   - `internal/sqpack/text_scan.go` 在应用启动进入主界面后（与全量图标索引一致）于后台静默按物理归档偏移顺序并发扫描当前已配置客户端的全部核心语言（中/日/英，同客户端后续语言跳过重复无语言通用表）含文本 EXD 表（零堆 string 装箱），不拖慢应用启动速度，也不在非文本检索页触发主窗口重绘；若加载期间用户提前点入「工具 → 文本检索」则实时展示进度提示并在就绪后自动切换/检索，且在会话中跨语言切换持久化复用。
    - `internal/gamedata/text_search.go` 采用无指针连续字节 Arena、独立 SoA 64 位字符存在位图与 BMP 直寻址高频裁剪倒排索引，结合多核并行匹配、多语言 K 路归并去重（按表/行/子行/列合并，高分与主语言优先）与翻页缓存，实现无需切换语言的毫秒级跨语言模糊/精确检索，并将命中条目投影为主语言正文与多语言对照译文（同步高亮所有命中的语言，主语言缺失时回退展示命中语言）。
    - `internal/backup/text_diff.go` 在进入「版本对比 → 文本」独立分区时直接从历史 `.xivsnap` 原始 EXD 与当前客户端按需扫描全量本地化文本并做双指针流式归并（仅追踪变更与移除，跳过海量新增），支持行内字符级差异高亮。
 9. **基于 GitHub 托管 `.xivsnap` 原始数据快照的版本对比架构**：

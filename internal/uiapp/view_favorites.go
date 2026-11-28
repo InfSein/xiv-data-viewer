@@ -17,6 +17,7 @@ type favoriteTabCounts struct {
 	quest       int
 	leve        int
 	achievement int
+	duty        int
 	music       int
 }
 
@@ -85,6 +86,22 @@ func (a *App) favoriteAchievementsAll() []gamedata.AchievementEntry {
 	return out
 }
 
+func (a *App) favoriteDutiesAll() []gamedata.DutyEntry {
+	if a.service == nil {
+		return nil
+	}
+	var out []gamedata.DutyEntry
+	for _, rec := range a.records.Favorites {
+		if rec.Kind != config.RecordKindDuty {
+			continue
+		}
+		if d := a.service.GetDutyDetail(rec.ID); d != nil {
+			out = append(out, *d)
+		}
+	}
+	return out
+}
+
 func (a *App) favoriteMusicAll() []gamedata.MusicEntry {
 	if a.service == nil {
 		return nil
@@ -106,13 +123,15 @@ func (a *App) favoriteCounts() favoriteTabCounts {
 	quests := a.favoriteQuestsAll()
 	leves := a.favoriteLevesAll()
 	achs := a.favoriteAchievementsAll()
+	duties := a.favoriteDutiesAll()
 	musics := a.favoriteMusicAll()
 	return favoriteTabCounts{
-		total:       len(items) + len(quests) + len(leves) + len(achs) + len(musics),
+		total:       len(items) + len(quests) + len(leves) + len(achs) + len(duties) + len(musics),
 		item:        len(items),
 		quest:       len(quests),
 		leve:        len(leves),
 		achievement: len(achs),
+		duty:        len(duties),
 		music:       len(musics),
 	}
 }
@@ -286,7 +305,13 @@ func (a *App) selectFavoriteMusic(kind string, id int, record bool) {
 	a.favMusicDetail = detail
 	a.favMusicDetailScroll.Y = 0
 	if record {
-		a.recordRecent(config.MusicRecordKind(detail.Kind), detail.ID)
+		recKind := config.MusicRecordKind(detail.Kind)
+		cur := a.records.LastVisited.FavMusic
+		changed := cur == nil || cur.Kind != recKind || cur.ID != detail.ID
+		a.records.LastVisited.FavMusic = &config.RecordRef{Kind: recKind, ID: detail.ID}
+		if !a.recordRecent(recKind, detail.ID) && changed {
+			a.saveRecordsAsync()
+		}
 	}
 	targetKey := detail.Key
 	a.prepareMusicDetailSlot(&a.favMusicAudioSlot, detail, func() bool {
@@ -307,7 +332,11 @@ func (a *App) selectFavoriteItem(itemID int, record bool) {
 	a.favItemRecipeIdx = 0
 	a.favItemDetailScroll.Y = 0
 	if record {
-		a.recordRecent(config.RecordKindItem, itemID)
+		changed := a.records.LastVisited.FavItemID != itemID
+		a.records.LastVisited.FavItemID = itemID
+		if !a.recordRecent(config.RecordKindItem, itemID) && changed {
+			a.saveRecordsAsync()
+		}
 	}
 }
 
@@ -328,7 +357,11 @@ func (a *App) selectFavoriteQuest(questID int, record bool) {
 	a.favQuestCutscenesLoading = false
 	a.favQuestDetailScroll.Y = 0
 	if record {
-		a.recordRecent(config.RecordKindQuest, questID)
+		changed := a.records.LastVisited.FavQuestID != questID
+		a.records.LastVisited.FavQuestID = questID
+		if !a.recordRecent(config.RecordKindQuest, questID) && changed {
+			a.saveRecordsAsync()
+		}
 	}
 	isCur := func() bool { return a.favSelectedQuestID == questID }
 	a.loadQuestTextAsync(
@@ -361,7 +394,77 @@ func (a *App) selectFavoriteLeve(leveID int, record bool) {
 	a.favLeve = detail
 	a.favLeveDetailScroll.Y = 0
 	if record {
-		a.recordRecent(config.RecordKindLeve, leveID)
+		changed := a.records.LastVisited.FavLeveID != leveID
+		a.records.LastVisited.FavLeveID = leveID
+		if !a.recordRecent(config.RecordKindLeve, leveID) && changed {
+			a.saveRecordsAsync()
+		}
+	}
+}
+
+func (a *App) filteredFavoriteDuties() ([]gamedata.DutyEntry, int) {
+	all := a.favoriteDutiesAll()
+	qRaw := strings.TrimSpace(a.favDutyQ)
+	qLower := strings.ToLower(qRaw)
+	numID := parseSearchNumericID(qRaw)
+	filter := a.favDutyFilter
+	if filter == "" {
+		filter = "all"
+	}
+
+	filtered := make([]gamedata.DutyEntry, 0, len(all))
+	for _, d := range all {
+		switch filter {
+		case "dungeon":
+			if d.ContentTypeID != 2 {
+				continue
+			}
+		case "trial":
+			if d.ContentTypeID != 4 {
+				continue
+			}
+		case "raid":
+			if d.ContentTypeID != 5 && d.ContentTypeID != 28 && d.ContentTypeID != 37 {
+				continue
+			}
+		case "highend":
+			if !d.HighEndDuty && d.ContentTypeID != 28 && d.ContentTypeID != 37 {
+				continue
+			}
+		case "duty_support":
+			if !d.HasDutySupport {
+				continue
+			}
+		case "pvp":
+			if !d.IsPvP && d.ContentTypeID != 6 {
+				continue
+			}
+		}
+		if !matchRecordSearch(qLower, numID, d.ID, d.NameCn, d.NameZh, d.NameJa, d.NameEn, d.NameShort, d.ShortCode, d.ContentTypeName, d.UICategoryName, d.PlaceName, d.ExpansionName) {
+			continue
+		}
+		filtered = append(filtered, d)
+	}
+	return filtered, len(all)
+}
+
+func (a *App) selectFavoriteDuty(dutyID int, record bool) {
+	if a.service == nil || dutyID <= 0 {
+		return
+	}
+	detail := a.service.GetDutyDetail(dutyID)
+	if detail == nil {
+		return
+	}
+	a.favSelectedDutyID = dutyID
+	a.favDuty = detail
+	a.favDutyDetailScroll.Y = 0
+	if record {
+		changed := a.records.LastVisited.FavDutyID != dutyID
+		a.records.LastVisited.FavDutyID = dutyID
+		if !a.recordRecent(config.RecordKindDuty, dutyID) && changed {
+			a.saveRecordsAsync()
+		}
 	}
 }
 
@@ -386,6 +489,11 @@ func (a *App) syncFavoritesSelectionAfterRemoval(kind config.RecordKind, id int)
 			a.favSelectedLeveID = 0
 			a.favLeve = nil
 		}
+	case config.RecordKindDuty:
+		if a.favSelectedDutyID == id {
+			a.favSelectedDutyID = 0
+			a.favDuty = nil
+		}
 	case config.RecordKindBGM, config.RecordKindOrchestrion:
 		key := config.MusicKindOfRecord(kind) + ":" + strconv.Itoa(id)
 		if a.favSelectedMusicKey == key {
@@ -395,6 +503,87 @@ func (a *App) syncFavoritesSelectionAfterRemoval(kind config.RecordKind, id int)
 		}
 	}
 	a.ensureFavoriteSelection()
+}
+
+func (a *App) restoreFavoriteSelections() {
+	if a.service == nil {
+		return
+	}
+	lv := a.records.LastVisited
+	if lv.FavTab != "" {
+		a.favTab = lv.FavTab
+	}
+	if lv.FavAchPage > 1 {
+		a.favAchPage = lv.FavAchPage
+		a.favAchPageStr = strconv.Itoa(lv.FavAchPage)
+	}
+	if lv.FavItemID > 0 && a.isFavorite(config.RecordKindItem, lv.FavItemID) {
+		filtered, _ := a.filteredFavoriteItems()
+		for idx, it := range filtered {
+			if it.ID == lv.FavItemID {
+				page := idx/30 + 1
+				a.favItemPage = page
+				a.favItemPageStr = strconv.Itoa(page)
+				a.favSelectedItemID = lv.FavItemID
+				a.scrollFavItemListToID = lv.FavItemID
+				break
+			}
+		}
+	}
+	if lv.FavQuestID > 0 && a.isFavorite(config.RecordKindQuest, lv.FavQuestID) {
+		filtered, _ := a.filteredFavoriteQuests()
+		for idx, q := range filtered {
+			if q.ID == lv.FavQuestID {
+				page := idx/30 + 1
+				a.favQuestPage = page
+				a.favQuestPageStr = strconv.Itoa(page)
+				a.favSelectedQuestID = lv.FavQuestID
+				a.scrollFavQuestListToID = lv.FavQuestID
+				break
+			}
+		}
+	}
+	if lv.FavLeveID > 0 && a.isFavorite(config.RecordKindLeve, lv.FavLeveID) {
+		filtered, _ := a.filteredFavoriteLeves()
+		for idx, l := range filtered {
+			if l.ID == lv.FavLeveID {
+				page := idx/30 + 1
+				a.favLevePage = page
+				a.favLevePageStr = strconv.Itoa(page)
+				a.favSelectedLeveID = lv.FavLeveID
+				a.scrollFavLeveListToID = lv.FavLeveID
+				break
+			}
+		}
+	}
+	if lv.FavDutyID > 0 && a.isFavorite(config.RecordKindDuty, lv.FavDutyID) {
+		filtered, _ := a.filteredFavoriteDuties()
+		for idx, d := range filtered {
+			if d.ID == lv.FavDutyID {
+				page := idx/30 + 1
+				a.favDutyPage = page
+				a.favDutyPageStr = strconv.Itoa(page)
+				a.favSelectedDutyID = lv.FavDutyID
+				a.scrollFavDutyListToID = lv.FavDutyID
+				break
+			}
+		}
+	}
+	if lv.FavMusic != nil && lv.FavMusic.ID > 0 && a.isFavorite(lv.FavMusic.Kind, lv.FavMusic.ID) {
+		targetKind := config.MusicKindOfRecord(lv.FavMusic.Kind)
+		targetKey := targetKind + ":" + strconv.Itoa(lv.FavMusic.ID)
+		filtered, _ := a.filteredFavoriteMusic()
+		for idx, m := range filtered {
+			if m.Key == targetKey {
+				page := idx/30 + 1
+				a.favMusicPage = page
+				a.favMusicPageStr = strconv.Itoa(page)
+				a.scrollFavMusicListKey = targetKey
+				a.selectFavoriteMusic(targetKind, lv.FavMusic.ID, false)
+				break
+			}
+		}
+	}
 }
 
 func (a *App) ensureFavoriteSelection() {
@@ -452,6 +641,28 @@ func (a *App) ensureFavoriteSelection() {
 
 	case "achievement":
 		return
+
+	case "duty":
+		filtered, total := a.filteredFavoriteDuties()
+		if total == 0 {
+			a.favSelectedDutyID = 0
+			a.favDuty = nil
+			return
+		}
+		if a.favSelectedDutyID > 0 && a.isFavorite(config.RecordKindDuty, a.favSelectedDutyID) {
+			if a.favDuty == nil {
+				a.selectFavoriteDuty(a.favSelectedDutyID, false)
+			}
+			return
+		}
+		if len(filtered) > 0 {
+			a.selectFavoriteDuty(filtered[0].ID, false)
+			return
+		}
+		all := a.favoriteDutiesAll()
+		if len(all) > 0 {
+			a.selectFavoriteDuty(all[0].ID, false)
+		}
 
 	case "music":
 		filtered, total := a.filteredFavoriteMusic()
@@ -516,6 +727,8 @@ func (a *App) renderFavoritesView(c *ui.Context) {
 				a.renderFavoritesLevesTab(c)
 			case "achievement":
 				a.renderFavoritesAchievementsTab(c)
+			case "duty":
+				a.renderFavoritesDutiesTab(c)
 			case "music":
 				a.renderFavoritesMusicTab(c)
 			default:
@@ -540,6 +753,7 @@ func (a *App) renderFavoritesTabHeader(c *ui.Context, counts favoriteTabCounts) 
 		{"quest", a.t("favorites.tab_quest"), a.t("favorites.tab_quest_a11y"), counts.quest, icoScroll, icoScrollFill},
 		{"leve", a.t("favorites.tab_leve"), a.t("favorites.tab_leve_a11y"), counts.leve, icoClipboard, icoClipboardFill},
 		{"achievement", a.t("favorites.tab_achievement"), a.t("favorites.tab_ach_a11y"), counts.achievement, icoTrophy, icoTrophyFill},
+		{"duty", a.t("favorites.tab_duty"), a.t("favorites.tab_duty_a11y"), counts.duty, icoDungeon, icoDungeonFill},
 		{"music", a.t("favorites.tab_music"), a.t("favorites.tab_music_a11y"), counts.music, icoMusic, icoMusicFill},
 	}
 
@@ -585,6 +799,7 @@ func (a *App) renderFavoritesTabHeader(c *ui.Context, counts favoriteTabCounts) 
 					if btn.Clicked() && !active {
 						a.favTab = tb.id
 						a.focusPageSearch = false
+						a.persistLastVisitedFavTab(tb.id)
 						a.ensureFavoriteSelection()
 					}
 				}
@@ -672,7 +887,7 @@ func (a *App) renderFavoritesItemsTab(c *ui.Context) {
 						ui.Column(c).FillWidth().Padding(6, 8).Gap(2).Children(func() {
 							for _, item := range pageItems {
 								isSel := item.ID == a.favSelectedItemID
-								if a.renderItemListRow(c, fmt.Sprintf("fav-item-row-%d", item.ID), item, isSel, true, nil) {
+								if a.renderItemListRow(c, fmt.Sprintf("fav-item-row-%d", item.ID), item, isSel, true, &a.scrollFavItemListToID) {
 									a.selectFavoriteItem(item.ID, true)
 								}
 							}
@@ -784,7 +999,7 @@ func (a *App) renderFavoritesQuestsTab(c *ui.Context) {
 						ui.Column(c).FillWidth().Padding(6, 8).Gap(2).Children(func() {
 							for _, q := range pageItems {
 								isSel := q.ID == a.favSelectedQuestID
-								if a.renderQuestListRow(c, fmt.Sprintf("fav-quest-row-%d", q.ID), q, isSel, true, nil) {
+								if a.renderQuestListRow(c, fmt.Sprintf("fav-quest-row-%d", q.ID), q, isSel, true, &a.scrollFavQuestListToID) {
 									a.selectFavoriteQuest(q.ID, true)
 								}
 							}
@@ -901,7 +1116,7 @@ func (a *App) renderFavoritesLevesTab(c *ui.Context) {
 						ui.Column(c).FillWidth().Padding(6, 8).Gap(2).Children(func() {
 							for _, lv := range pageItems {
 								isSel := lv.ID == a.favSelectedLeveID
-								if a.renderLeveListRow(c, fmt.Sprintf("fav-leve-row-%d", lv.ID), lv, isSel, true, nil) {
+								if a.renderLeveListRow(c, fmt.Sprintf("fav-leve-row-%d", lv.ID), lv, isSel, true, &a.scrollFavLeveListToID) {
 									a.selectFavoriteLeve(lv.ID, true)
 								}
 							}
@@ -935,6 +1150,118 @@ func (a *App) renderFavoritesLevesTab(c *ui.Context) {
 	)
 }
 
+func (a *App) hasFavDutyFilter() bool {
+	return strings.TrimSpace(a.favDutyQ) != "" || (a.favDutyFilter != "" && a.favDutyFilter != "all")
+}
+
+func (a *App) resetFavDutyFilters() {
+	a.favDutyQ = ""
+	a.favDutyFilter = "all"
+	a.favDutyPage = 1
+	a.favDutyPageStr = "1"
+	a.favDutyScroll.Y = 0
+}
+
+func (a *App) renderFavoritesDutiesTab(c *ui.Context) {
+	t := themeOf(c)
+	filtered, totalAll := a.filteredFavoriteDuties()
+	page, totalPages, start, end := paginateListRange(len(filtered), a.favDutyPage, 30)
+	if page != a.favDutyPage {
+		a.favDutyPage = page
+		a.favDutyPageStr = strconv.Itoa(page)
+	}
+	pageItems := filtered[start:end]
+
+	kitResizer(c, "fav-duty-split", &a.listW, itemListMinWidth, itemListMaxWidth, 8, a.t("shell.resize_duty_list"),
+		func() {
+			kitPanel(c, a.panelRadius(c)).Fill().Children(func() {
+				ui.Column(c).FillWidth().Padding(10, 12, 10, 12).Gap(8).
+					BorderWidth(0, 0, hairline, 0).BorderColor(t.border).Children(func() {
+					ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(6).Children(func() {
+						ui.Row(c).Gap(6).AlignItems(ui.Baseline).Grow(1).Shrink(1).Children(func() {
+							ui.Text(c, a.t("duties.title")).FontSize(t.text.base).FontWeight(600).TextColor(t.foreground).SingleLine()
+							numText(c, a.tf("common.items_count", "count", formatInt(len(filtered)))).FontSize(t.text.xs).TextColor(t.muted).SingleLine()
+						})
+						if a.hasFavDutyFilter() {
+							if kitButton(c, "fav-duty-reset", a.t("common.reset"), btnOpts{variant: btnGhost, size: btnSizeSm}) {
+								a.resetFavDutyFilters()
+							}
+						}
+					})
+
+					a.renderPageSearchInput(c, "fav-duty-search", &a.favDutyQ, a.t("search.duty_placeholder"), a.t("search.duty_label"), func() {
+						a.favDutyPage = 1
+						a.favDutyPageStr = "1"
+						a.favDutyScroll.Y = 0
+					})
+
+					ui.Row(c).FillWidth().Gap(4).Wrap().AlignItems(ui.Center).Children(func() {
+						for _, f := range a.dutyScopeFilters() {
+							active := a.favDutyFilter == f.mode
+							if kitToggleChip(c, "fav-d-scope-"+f.mode, f.label, "", active, nil) {
+								a.favDutyFilter = f.mode
+								a.favDutyPage = 1
+								a.favDutyPageStr = "1"
+								a.favDutyScroll.Y = 0
+							}
+						}
+					})
+				})
+
+				if totalAll == 0 {
+					kitEmpty(c, icoStar, a.t("favorites.empty_duty_title"), a.t("favorites.empty_duty_desc"), func() {
+						if kitButton(c, "fav-go-duties", a.t("favorites.browse_duties"), btnOpts{variant: btnOutline, size: btnSizeSm}) {
+							a.navigateTab(tabDuties)
+						}
+					})
+				} else if len(pageItems) == 0 {
+					kitEmpty(c, icoSearch, a.t("duties.empty_title"), a.t("duties.empty_desc"), func() {
+						if kitButton(c, "fav-duty-empty-reset", a.t("common.reset_filters"), btnOpts{variant: btnOutline, size: btnSizeSm}) {
+							a.resetFavDutyFilters()
+						}
+					})
+				} else {
+					ui.Scroll(c.Key("fav-duty-list-scroll")).TrackScroll(&a.favDutyScroll).Grow(1).Shrink(1).Children(func() {
+						ui.Column(c).FillWidth().Padding(6, 8).Gap(2).Children(func() {
+							for _, d := range pageItems {
+								isSel := d.ID == a.favSelectedDutyID
+								if a.renderDutyListRow(c, fmt.Sprintf("fav-duty-row-%d", d.ID), d, isSel, true, &a.scrollFavDutyListToID) {
+									a.selectFavoriteDuty(d.ID, true)
+								}
+							}
+						})
+					})
+				}
+
+				a.renderPaginationBar(
+					c,
+					"fav-duty-pg",
+					page,
+					totalPages,
+					&a.favDutyPageStr,
+					func(next int) {
+						a.favDutyPage = next
+						a.favDutyPageStr = strconv.Itoa(next)
+						a.favDutyScroll.Y = 0
+					},
+				)
+			})
+		},
+		func() {
+			a.renderDutyDetailWithOpts(c, dutyDetailPaneOpts{
+				keyPrefix:      "fav-duty",
+				showOpenInMain: true,
+				duty:           a.favDuty,
+				scroll:         &a.favDutyDetailScroll,
+				onJumpItem:     a.inspectItemFromOtherTab,
+				onJumpQuest:    a.inspectQuestFromOtherTab,
+				onJumpDuty:     a.inspectDutyFromOtherTab,
+				onJumpBGM:      a.inspectBGMFromOtherTab,
+			})
+		},
+	)
+}
+
 func (a *App) hasFavAchFilter() bool {
 	return strings.TrimSpace(a.favAchQ) != "" || (a.favAchFilter != "" && a.favAchFilter != "all")
 }
@@ -945,6 +1272,7 @@ func (a *App) resetFavAchFilters() {
 	a.favAchPage = 1
 	a.favAchPageStr = "1"
 	a.favAchScroll.Y = 0
+	a.persistLastVisitedFavAchPage(1)
 }
 
 func (a *App) renderFavoritesAchievementsTab(c *ui.Context) {
@@ -1016,7 +1344,7 @@ func (a *App) renderFavoritesAchievementsTab(c *ui.Context) {
 			a.renderAchievementTableRows(c, "fav-ach", pageItems, &a.favAchScroll, nil)
 		}
 
-		a.renderPaginationBar(
+		a.renderWidePaginationBar(
 			c,
 			"fav-ach-pg",
 			page,
@@ -1026,6 +1354,9 @@ func (a *App) renderFavoritesAchievementsTab(c *ui.Context) {
 				a.favAchPage = next
 				a.favAchPageStr = strconv.Itoa(next)
 				a.favAchScroll.Y = 0
+				if !a.hasFavAchFilter() {
+					a.persistLastVisitedFavAchPage(next)
+				}
 			},
 		)
 	})
@@ -1125,7 +1456,7 @@ func (a *App) renderFavoritesMusicTab(c *ui.Context) {
 							for _, m := range pageItems {
 								isSel := m.Key == a.favSelectedMusicKey
 								isPlaying := snap.TrackKey == m.Key && snap.Playing
-								if a.renderMusicListRow(c, "fav-music-row-"+m.Key, m, isSel, isPlaying, true, nil) {
+								if a.renderMusicListRow(c, "fav-music-row-"+m.Key, m, isSel, isPlaying, true, &a.scrollFavMusicListKey) {
 									a.selectFavoriteMusic(m.Kind, m.ID, true)
 								}
 							}

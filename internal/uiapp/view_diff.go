@@ -34,7 +34,7 @@ func (a *App) diffTextFilterLabels() []string {
 	}
 }
 
-var diffEntityModes = []string{"all", "item", "quest", "leve", "achievement", "bgm", "icon", "text"}
+var diffEntityModes = []string{"all", "item", "quest", "leve", "achievement", "duty", "bgm", "icon", "text"}
 
 func (a *App) diffEntityLabels() []string {
 	return []string{
@@ -43,6 +43,7 @@ func (a *App) diffEntityLabels() []string {
 		a.t("diff.entity_quest"),
 		a.t("diff.entity_leve"),
 		a.t("diff.entity_achievement"),
+		a.t("diff.entity_duty"),
 		a.t("diff.entity_bgm"),
 		a.t("diff.entity_icon"),
 		a.t("diff.entity_text"),
@@ -62,7 +63,7 @@ func canInspectDiffEntry(entry backup.DiffItemEntry) bool {
 		return false
 	}
 	switch entry.EntityType {
-	case "item", "quest", "leve", "achievement", "bgm", "icon":
+	case "item", "quest", "leve", "achievement", "duty", "bgm", "icon":
 		return true
 	default:
 		return false
@@ -82,6 +83,8 @@ func (a *App) inspectDiffEntry(entry backup.DiffItemEntry) {
 		a.inspectLeveFromOtherTab(entry.ID)
 	case "achievement":
 		a.inspectAchievementFromOtherTab(entry.ID, entry.RewardItemID)
+	case "duty":
+		a.inspectDutyFromOtherTab(entry.ID)
 	case "bgm":
 		a.inspectBGMFromOtherTab(entry.ID)
 	case "icon":
@@ -192,6 +195,8 @@ func (a *App) renderDiffView(c *ui.Context) {
 					{a.t("diff.stat_added_recipes"), sum.AddedRecipes, "+" + formatInt(sum.AddedRecipes), t.foreground},
 					{a.t("diff.stat_added_achievements"), sum.AddedAchievements, "+" + formatInt(sum.AddedAchievements), t.infoText},
 					{a.t("diff.stat_added_titles"), sum.AddedTitles, "+" + formatInt(sum.AddedTitles), t.foreground},
+					{a.t("diff.stat_added_duties"), sum.AddedDuties, "+" + formatInt(sum.AddedDuties), t.successText},
+					{a.t("diff.stat_modified_duties"), sum.ModifiedDuties, formatInt(sum.ModifiedDuties), t.warningText},
 					{a.t("diff.stat_added_bgms"), sum.AddedBGMs, "+" + formatInt(sum.AddedBGMs), t.successText},
 					{a.t("diff.stat_modified_bgms"), sum.ModifiedBGMs, formatInt(sum.ModifiedBGMs), t.warningText},
 				}
@@ -353,6 +358,8 @@ func (a *App) renderDiffView(c *ui.Context) {
 											drawPill(c, a.t("diff.tag_quest"), pillWarning)
 										case "leve":
 											drawPill(c, a.t("diff.tag_leve"), pillPositive)
+										case "duty":
+											drawPill(c, a.t("diff.tag_duty"), pillWarning)
 										case "bgm":
 											drawPill(c, a.t("diff.tag_bgm"), pillAccent)
 										default:
@@ -427,9 +434,9 @@ func (a *App) renderDiffView(c *ui.Context) {
 			}
 		}
 
-		// 5. 底部分页栏
+		// 5. 底部分页栏（宽幅表格采用图标 + 文字）
 		if a.diffRes != nil {
-			a.renderPaginationBar(
+			a.renderWidePaginationBar(
 				c,
 				"diff-pg",
 				a.diffRes.Page,

@@ -40,6 +40,7 @@ func (a *App) hasAchievementFilter() bool {
 func (a *App) resetAchievementFilters() {
 	a.achQuery = gamedata.AchievementSearchQuery{Filter: "all", Page: 1, PageSize: 30}
 	a.refreshAchievements()
+	a.persistLastVisitedAchPage(1)
 }
 
 // allAchievementCategories 返回当前加载状态下的全部有效二级分类（兼容仅填充大类或扁平列表的测试数据）。
@@ -251,8 +252,8 @@ func (a *App) renderAchievementsView(c *ui.Context) {
 			a.renderAchievementTableRows(c, "ach", a.achRes.Items, &a.achScroll, &a.scrollAchToID)
 		}
 
-		// 4. 分页底栏
-		a.renderPaginationBar(
+		// 4. 分页底栏（成就页宽幅展示，采用图标 + 文字）
+		a.renderWidePaginationBar(
 			c,
 			"ach-pg",
 			a.achRes.Page,
@@ -261,6 +262,9 @@ func (a *App) renderAchievementsView(c *ui.Context) {
 			func(next int) {
 				a.achQuery.Page = next
 				a.refreshAchievements()
+				if !a.hasAchievementFilter() {
+					a.persistLastVisitedAchPage(a.achRes.Page)
+				}
 			},
 		)
 	})

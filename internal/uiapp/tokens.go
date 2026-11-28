@@ -100,16 +100,17 @@ const (
 	hairline     float32 = 0.01 // MyGo 向上取整为 1 物理像素
 	materialTint float32 = 0.68 // 浅色 Mica 窗口材质微透明叠层
 
-	titleBarHeight        float32 = 40
-	sidebarDefWidth       float32 = 220
-	sidebarMinWidth       float32 = 176
-	sidebarMaxWidth       float32 = 276
-	itemListDefWidth      float32 = 380
-	itemListMinWidth      float32 = 316
-	itemListMaxWidth      float32 = 500
-	iconGroupListDefWidth float32 = 216
-	iconGroupListMinWidth float32 = 184
-	iconGroupListMaxWidth float32 = 300
+	titleBarHeight         float32 = 40
+	globalControlBarHeight float32 = 32
+	sidebarDefWidth        float32 = 220
+	sidebarMinWidth        float32 = 176
+	sidebarMaxWidth        float32 = 276
+	itemListDefWidth       float32 = 380
+	itemListMinWidth       float32 = 316
+	itemListMaxWidth       float32 = 500
+	iconGroupListDefWidth  float32 = 216
+	iconGroupListMinWidth  float32 = 184
+	iconGroupListMaxWidth  float32 = 300
 
 	ringWidth  float32 = 2.5
 	gripWidth  float32 = 3
@@ -751,12 +752,13 @@ const (
 )
 
 type btnOpts struct {
-	variant   btnVariant
-	size      btnSize
-	disabled  bool
-	flat      bool
-	fillWidth bool
-	icon      *ui.SVG
+	variant      btnVariant
+	size         btnSize
+	disabled     bool
+	flat         bool
+	fillWidth    bool
+	icon         *ui.SVG
+	trailingIcon *ui.SVG
 }
 
 func kitButton(c *ui.Context, key any, label string, o btnOpts) bool {
@@ -861,6 +863,9 @@ func kitButton(c *ui.Context, key any, label string, o btnOpts) bool {
 			ui.Icon(c, o.icon).Size(icoSize, icoSize).TextColor(fg)
 		}
 		ui.Text(c, label).FontSize(fs).FontWeight(500).TextColor(fg).SingleLine()
+		if o.trailingIcon != nil {
+			ui.Icon(c, o.trailingIcon).Size(icoSize, icoSize).TextColor(fg)
+		}
 	})
 	return b.Clicked()
 }
@@ -871,7 +876,7 @@ func kitIconButton(c *ui.Context, key any, ico *ui.SVG, tip string, o btnOpts) b
 	var h, icoSize float32
 	switch o.size {
 	case btnSizeXs:
-		h, icoSize = 24, iconXs
+		h, icoSize = 24, iconSm
 	case btnSizeSm:
 		h, icoSize = 28, iconMd
 	default:
@@ -1504,7 +1509,13 @@ var (
 
 	icoChevronDown = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>`))
 
+	icoChevronLeft = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 6 9 12 15 18"/></svg>`))
+
 	icoChevronRight = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 6 15 12 9 18"/></svg>`))
+
+	icoChevronFirst = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="6" x2="6" y2="18"/><polyline points="17 6 11 12 17 18"/></svg>`))
+
+	icoChevronLast = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="7 6 13 12 7 18"/><line x1="18" y1="6" x2="18" y2="18"/></svg>`))
 
 	icoArrowLeft = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="11 6 5 12 11 18"/></svg>`))
 
@@ -1570,6 +1581,14 @@ var (
 
 	icoGlobe = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3c2.5 2.6 4 5.7 4 9s-1.5 6.4-4 9c-2.5-2.6-4-5.7-4-9s1.5-6.4 4-9Z"/><line x1="3.6" y1="9" x2="20.4" y2="9"/><line x1="3.6" y1="15" x2="20.4" y2="15"/></svg>`))
 
+	icoLangWenA = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.6v2.2"/><path d="M3 5.2h10"/><path d="M10.8 5.2C10.1 8.8 7.8 11.8 3.5 13.8"/><path d="M5.2 6.8c1.6 2.8 4 5.1 7.3 6.8"/><path d="M12.6 21l4.2-9.8L21 21"/><path d="M14.1 17.6h5.4"/></svg>`))
+
+	icoSun = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><line x1="12" y1="2.5" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="21.5"/><line x1="5.28" y1="5.28" x2="7.05" y2="7.05"/><line x1="16.95" y1="16.95" x2="18.72" y2="18.72"/><line x1="2.5" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="21.5" y2="12"/><line x1="5.28" y1="18.72" x2="7.05" y2="16.95"/><line x1="16.95" y1="7.05" x2="18.72" y2="5.28"/></svg>`))
+
+	icoMoon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20.4 14.8A8.5 8.5 0 1 1 9.2 3.6a6.8 6.8 0 0 0 11.2 11.2Z"/></svg>`))
+
+	icoGitHub = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z"/></svg>`))
+
 	icoMusic = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.7"/><circle cx="17.5" cy="16" r="2.7"/></svg>`))
 
 	icoMusicFill = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M20.2 2.26a1 1 0 0 0-.87-.24l-11 2A1 1 0 0 0 7.5 5v9.8a3.7 3.7 0 1 0 2 3.2V9.83l9.5-1.73v4.7a3.7 3.7 0 1 0 2 3.2V3a1 1 0 0 0-.8-.74Z"/></svg>`))
@@ -1593,4 +1612,9 @@ var (
 	icoTextSearch = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h4"/><path d="M14 3v5h5"/><path d="M19 8v2.5"/><line x1="8.5" y1="11.5" x2="12.5" y2="11.5"/><line x1="8.5" y1="15.5" x2="11" y2="15.5"/><circle cx="16.5" cy="16.5" r="3.2"/><line x1="18.9" y1="18.9" x2="21.2" y2="21.2"/></svg>`))
 
 	icoTextSearchFill = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M14.2 2.5H7A2.5 2.5 0 0 0 4.5 5v14A2.5 2.5 0 0 0 7 21.5h4.3a5.2 5.2 0 0 1-.8-2.8 5.2 5.2 0 0 1 5.2-5.2c1.45 0 2.76.6 3.7 1.56V7.8a1 1 0 0 0-.29-.7l-4.3-4.3a1 1 0 0 0-.61-.3Zm-.45 2.06L17.44 8.25H14.5a.75.75 0 0 1-.75-.75V4.56ZM8.5 10.75a.75.75 0 0 0 0 1.5h4.5a.75.75 0 0 0 0-1.5H8.5Zm0 3.75a.75.75 0 0 0 0 1.5h2a.75.75 0 0 0 0-1.5h-2Z"/><path d="M15.7 14.8a3.9 3.9 0 1 0 2.15 7.15l1.95 1.95a.9.9 0 1 0 1.27-1.27l-1.95-1.95A3.9 3.9 0 0 0 15.7 14.8Zm0 1.8a2.1 2.1 0 1 1 0 4.2 2.1 2.1 0 0 1 0-4.2Z"/></svg>`))
+
+	// 副本图标：城门/迷宫拱门造型，与侧边栏线/面双态风格一致
+	icoDungeon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V7h3v3h3V7h4v3h3V7h3v13"/><path d="M2 20h20"/><path d="M9.5 20v-5a2.5 2.5 0 0 1 5 0v5"/></svg>`))
+
+	icoDungeonFill = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M21 19.25h-.25V7a1 1 0 0 0-1-1H17a1 1 0 0 0-1 1v2h-1.25V7a1 1 0 0 0-1-1h-3.5a1 1 0 0 0-1 1v2H8V7a1 1 0 0 0-1-1H4.25a1 1 0 0 0-1 1v12.25H3a.75.75 0 0 0 0 1.5h6.5v-5.75a2.5 2.5 0 0 1 5 0v5.75H21a.75.75 0 0 0 0-1.5Z"/></svg>`))
 )

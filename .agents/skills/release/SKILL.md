@@ -29,6 +29,7 @@ description: >-
 
 1. 执行 `git status`、`git diff` 与未跟踪文件检查，结合代码内容及本轮 Submodule 变更梳理本次尚未发布的所有真实改动。
 2. 读取根目录 `CHANGELOG.md` 以及 `docs/CHANGELOG.en.md`、`docs/CHANGELOG.ja.md` 的 `## [Unreleased]` 区块，将其与工作区未归档的用户向改动去重合并，按中/英/日三语对应分类（`新增`/`优化与调整`/`修复`、`Added`/`Changed`/`Fixed`、`新規追加`/`改善・調整`/`修正`）整理为通俗、简练的用户向汇总（避免写入内部代码符号、文件路径或测试细节），并提炼出对应极简英文要点（用于 Commit 正文）。
+  > **注意：必须确保CHANGELOG内容精简明确、可供普通用户阅读，避免长篇大论和专业术语。可以参考2.4.0的CHANGELOG。**
 
 ## 4. 同步更新版本号与文档
 

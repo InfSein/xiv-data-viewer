@@ -132,6 +132,7 @@ func (s *Service) ComputeLatestAdditions(region string) (*gamedata.LatestPatchAd
 		Items:           make(map[int]bool),
 		Quests:          make(map[int]bool),
 		Leves:           make(map[int]bool),
+		Duties:          make(map[int]bool),
 		Achievements:    make(map[int]bool),
 		BGMs:            make(map[int]bool),
 		Orchestrions:    make(map[int]bool),
@@ -164,6 +165,13 @@ func (s *Service) ComputeLatestAdditions(region string) (*gamedata.LatestPatchAd
 		for _, ach := range liveSt.Achievements {
 			if !prevSets.achievements[ach.ID] {
 				add.Achievements[ach.ID] = true
+			}
+		}
+	}
+	if prevSets.hasDuties {
+		for _, d := range liveSt.Duties {
+			if !prevSets.duties[d.ID] {
+				add.Duties[d.ID] = true
 			}
 		}
 	}
@@ -206,6 +214,8 @@ type prevEntityIDSets struct {
 	hasLeves        bool
 	achievements    map[int]bool
 	hasAchievements bool
+	duties          map[int]bool
+	hasDuties       bool
 	bgms            map[int]bool
 	hasBGMs         bool
 	orchestrions    map[int]bool
@@ -249,6 +259,13 @@ func (s *Service) loadPrevEntityIDSetsLocked(region, patch string) (prevEntityID
 					sets.achievements[ach.ID] = true
 				}
 			}
+			if len(ms.Store.Duties) > 0 {
+				sets.hasDuties = true
+				sets.duties = make(map[int]bool, len(ms.Store.Duties))
+				for _, d := range ms.Store.Duties {
+					sets.duties[d.ID] = true
+				}
+			}
 			if len(ms.Store.BGMs) > 0 {
 				sets.hasBGMs = true
 				sets.bgms = make(map[int]bool, len(ms.Store.BGMs))
@@ -290,7 +307,7 @@ func (s *Service) loadPrevEntityIDSetsLocked(region, patch string) (prevEntityID
 	}
 
 	var wg sync.WaitGroup
-	wg.Add(7)
+	wg.Add(8)
 
 	go func() {
 		defer wg.Done()
@@ -373,6 +390,20 @@ func (s *Service) loadPrevEntityIDSetsLocked(region, patch string) (prevEntityID
 			}
 			sets.orchestrions = m
 			sets.hasOrchestrions = len(m) > 0
+		}
+	}()
+
+	go func() {
+		defer wg.Done()
+		if sh := loadSchemaNameSheet(arch, schemasFS, "ContentFinderCondition", exdLang, "Name"); sh != nil {
+			m := make(map[int]bool, len(sh.Rows))
+			for id, row := range sh.Rows {
+				if id > 0 && strings.TrimSpace(sh.Str(row, "Name")) != "" {
+					m[id] = true
+				}
+			}
+			sets.duties = m
+			sets.hasDuties = len(m) > 0
 		}
 	}()
 

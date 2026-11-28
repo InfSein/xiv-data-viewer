@@ -291,7 +291,7 @@ func (a *App) renderSetupView(c *ui.Context) {
 	a.renderBareTitleBar(c, true)
 
 	_, vh := c.Size()
-	tbH := max(titleBarHeight, c.TitleBar().Height)
+	tbH := max(titleBarHeight, c.TitleBar().Height) + globalControlBarHeight
 	panelMinH := max(float32(0), vh-tbH-10)
 
 	ui.Column(c).Grow(1).FillWidth().Padding(0, 8, 8, 8).Children(func() {
@@ -612,7 +612,7 @@ func (a *App) renderLoadingView(c *ui.Context) {
 	a.renderBareTitleBar(c, true)
 
 	_, vh := c.Size()
-	tbH := max(titleBarHeight, c.TitleBar().Height)
+	tbH := max(titleBarHeight, c.TitleBar().Height) + globalControlBarHeight
 	panelMinH := max(float32(0), vh-tbH-10)
 
 	// 计算基于真实阶段的进度百分比（0~98%）

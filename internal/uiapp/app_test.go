@@ -1558,39 +1558,41 @@ func TestTopRightLanguageSwitcherEverywhere(t *testing.T) {
 
 	tt := ui.NewTester(app.View, 1366, 768)
 
-	// 1. 欢迎引导页 (modeSetup)：右上角按钮位于右侧且点击后展开菜单并切换语言
+	const headerTotalH = titleBarHeight + globalControlBarHeight
+
+	// 1. 欢迎引导页 (modeSetup)：第二行全局控制栏靠右展示语言切换按钮，点击后展开菜单并切换语言
 	setupBtnRect, okSetupBtn := tt.Find(i18n.T(i18n.LangZH, "lang.switch_tip"))
-	if !okSetupBtn || setupBtnRect.X <= 1366/2 || setupBtnRect.Y >= 48 {
-		t.Fatalf("引导页右上角语言切换按钮位置异常: ok=%v rect=%+v", okSetupBtn, setupBtnRect)
+	if !okSetupBtn || setupBtnRect.X <= 1366/2 || setupBtnRect.Y < titleBarHeight || setupBtnRect.Y >= headerTotalH {
+		t.Fatalf("引导页全局控制栏语言切换按钮位置异常: ok=%v rect=%+v", okSetupBtn, setupBtnRect)
 	}
 	if err := tt.Click(i18n.T(i18n.LangZH, "lang.switch_tip")); err != nil {
-		t.Fatalf("引导页点击右上角语言按钮失败: %v", err)
+		t.Fatalf("引导页点击全局语言按钮失败: %v", err)
 	}
 	if !app.langPopoverOpen {
-		t.Fatalf("点击右上角语言按钮后未打开切换浮层")
+		t.Fatalf("点击全局语言按钮后未打开切换浮层")
 	}
 	// 点击浮层中的第二项（「日本語」：MarginTop 4 + PaddingTop 4 + Row1 28 + Gap 2 + Row2 半高 14）
 	tt.ClickAt(setupBtnRect.X+setupBtnRect.W/2, setupBtnRect.Y+setupBtnRect.H+52)
 	if app.Language() != i18n.LangJA || app.langPopoverOpen || !tt.HasText(i18n.T(i18n.LangJA, "setup.title")) {
-		t.Fatalf("引导页右上角浮层切换日语失败: lang=%q open=%v texts=%v", app.Language(), app.langPopoverOpen, tt.Texts())
+		t.Fatalf("引导页浮层切换日语失败: lang=%q open=%v texts=%v", app.Language(), app.langPopoverOpen, tt.Texts())
 	}
 
-	// 2. 加载等待页 (modeLoading)：右上角按钮可打开并通过浮层即时切换语言
+	// 2. 加载等待页 (modeLoading)：全局控制栏语言按钮可打开并通过浮层即时切换语言
 	app.mode = modeLoading
 	app.loadingStatusTxt = i18n.T(i18n.LangJA, "loading.preparing")
 	tt.Frame()
 	loadBtnRect, okLoadBtn := tt.Find(i18n.T(i18n.LangJA, "lang.switch_tip"))
-	if !okLoadBtn || loadBtnRect.X <= 1366/2 || loadBtnRect.Y >= 48 {
-		t.Fatalf("加载页右上角语言切换按钮位置异常: ok=%v rect=%+v", okLoadBtn, loadBtnRect)
+	if !okLoadBtn || loadBtnRect.X <= 1366/2 || loadBtnRect.Y < titleBarHeight || loadBtnRect.Y >= headerTotalH {
+		t.Fatalf("加载页全局控制栏语言切换按钮位置异常: ok=%v rect=%+v", okLoadBtn, loadBtnRect)
 	}
 	if err := tt.Click(i18n.T(i18n.LangJA, "lang.switch_tip")); err != nil {
-		t.Fatalf("加载页点击右上角语言按钮失败: %v", err)
+		t.Fatalf("加载页点击全局语言按钮失败: %v", err)
 	}
 	if err := tt.Click("English"); err != nil {
 		t.Fatalf("加载页浮层切换英语失败: %v", err)
 	}
 	if app.Language() != i18n.LangEN || !tt.HasText(i18n.T(i18n.LangEN, "loading.title")) {
-		t.Fatalf("加载页通过右上角切换英语失败: lang=%q texts=%v", app.Language(), tt.Texts())
+		t.Fatalf("加载页通过全局控制栏切换英语失败: lang=%q texts=%v", app.Language(), tt.Texts())
 	}
 
 	// 3. 主工作台各页面 (modeReady)：物品、任务、理符、成就、版本对比、设置全量覆盖
@@ -1604,47 +1606,51 @@ func TestTopRightLanguageSwitcherEverywhere(t *testing.T) {
 		app.tab = tab
 		tt.Frame()
 		rect, ok := tt.Find(i18n.T(app.Language(), "lang.switch_tip"))
-		if !ok || rect.X <= 1366/2 || rect.Y >= 48 {
-			t.Fatalf("页签 %v 右上角语言切换按钮缺失或位置异常: ok=%v rect=%+v", tab, ok, rect)
+		if !ok || rect.X <= 1366/2 || rect.Y < titleBarHeight || rect.Y >= headerTotalH {
+			t.Fatalf("页签 %v 全局控制栏语言切换按钮缺失或位置异常: ok=%v rect=%+v", tab, ok, rect)
 		}
 	}
 
-	// 从版本对比页通过右上角按钮切换到日语，并保持在当前页签
+	// 从版本对比页通过全局控制栏切换到日语，并保持在当前页签
 	app.tab = tabDiff
 	tt.Frame()
 	if err := tt.Click(i18n.T(i18n.LangEN, "lang.switch_tip")); err != nil {
-		t.Fatalf("版本对比页点击右上角语言按钮失败: %v", err)
+		t.Fatalf("版本对比页点击全局语言按钮失败: %v", err)
 	}
 	if err := tt.Click("日本語"); err != nil {
 		t.Fatalf("版本对比页浮层切换日语失败: %v", err)
 	}
 	if app.Language() != i18n.LangJA || app.tab != tabDiff || !tt.HasText(i18n.T(i18n.LangJA, "diff.title")) {
-		t.Fatalf("版本对比页右上角切换日语异常: lang=%q tab=%v", app.Language(), app.tab)
+		t.Fatalf("版本对比页切换日语异常: lang=%q tab=%v", app.Language(), app.tab)
 	}
 
-	// 从物品页通过右上角按钮切回简体中文，并验证配置持久化
+	// 从物品页通过全局控制栏切回简体中文，并验证配置持久化
 	app.tab = tabWorkbench
 	tt.Frame()
 	if err := tt.Click(i18n.T(i18n.LangJA, "lang.switch_tip")); err != nil {
-		t.Fatalf("物品页点击右上角语言按钮失败: %v", err)
+		t.Fatalf("物品页点击全局语言按钮失败: %v", err)
 	}
 	if err := tt.Click("简体中文"); err != nil {
 		t.Fatalf("物品页浮层切换简体中文失败: %v", err)
 	}
 	if app.Language() != i18n.LangZH || app.tab != tabWorkbench || !tt.HasText(i18n.T(i18n.LangZH, "nav.items")) {
-		t.Fatalf("物品页右上角切换中文异常: lang=%q tab=%v", app.Language(), app.tab)
+		t.Fatalf("物品页切换中文异常: lang=%q tab=%v", app.Language(), app.tab)
 	}
 	if cfg, err := config.LoadAppConfig(dataDir); err != nil || cfg.Language != "zh" {
-		t.Fatalf("通过右上角切换语言后未持久化: cfg=%+v err=%v", cfg, err)
+		t.Fatalf("通过全局控制栏切换语言后未持久化: cfg=%+v err=%v", cfg, err)
 	}
 
-	// 4. 最小窗口尺寸 1024×640 下顶栏全局检索框、内置搜索框与右上角语言按钮不重叠、不溢出
+	// 4. 最小窗口尺寸 1024×640 下第一行全局检索框、第二行全局控制栏与页内搜索框分层清晰、不重叠、不溢出
 	ttMin := ui.NewTester(app.View, 1024, 640)
 	globalRect, okGlobal := ttMin.Find(i18n.T(i18n.LangZH, "search.global_label"))
 	searchRect, okSearch := ttMin.Find(i18n.T(i18n.LangZH, "search.item_label"))
 	minLangRect, okMinLang := ttMin.Find(i18n.T(i18n.LangZH, "lang.switch_tip"))
-	if !okGlobal || !okSearch || !okMinLang || globalRect.Y >= 48 || globalRect.X+globalRect.W >= minLangRect.X || searchRect.Y <= 48 || minLangRect.X+minLangRect.W > 1024 {
-		t.Fatalf("1024x640 下顶栏全局搜索框、页内搜索框与右上角语言按钮布局异常: global=%+v (%v) page=%+v (%v) lang=%+v (%v)",
+	if !okGlobal || !okSearch || !okMinLang ||
+		globalRect.Y >= titleBarHeight ||
+		minLangRect.Y < titleBarHeight || minLangRect.Y >= headerTotalH ||
+		searchRect.Y < headerTotalH ||
+		minLangRect.X+minLangRect.W > 1024 {
+		t.Fatalf("1024x640 下双层顶栏与页内搜索框布局异常: global=%+v (%v) page=%+v (%v) lang=%+v (%v)",
 			globalRect, okGlobal, searchRect, okSearch, minLangRect, okMinLang)
 	}
 }
@@ -3019,5 +3025,198 @@ func TestHistoryRecentAndFavoritesWorkflow(t *testing.T) {
 	}
 	if len(app2.records.Recent) != 0 {
 		t.Fatalf("重启后已清空的最近记录仍应为空: %+v", app2.records.Recent)
+	}
+}
+
+func TestGlobalControlBarLayoutThemeGitHubAndMiniPlayer(t *testing.T) {
+	dataDir := t.TempDir()
+	app := newZHApp(t, dataDir)
+	defer app.Close()
+
+	orch100 := gamedata.MusicEntry{
+		Key:           "orchestrion:100",
+		Kind:          gamedata.MusicKindOrchestrion,
+		ID:            100,
+		Title:         "序曲 - 发现",
+		NameCn:        "序曲 - 发现",
+		NameEn:        "Prelude - Discoveries",
+		NameJa:        "プレリュード ～発見～",
+		File:          "music/ffxiv/Orchestrion/BGM_ORCH_001.scd",
+		FileStem:      "BGM_ORCH_001",
+		ExpansionID:   0,
+		ExpansionName: "重生之境",
+		FileExists:    true,
+	}
+	store := &gamedata.Store{
+		PrimaryVersion: "2026.11.01",
+		Music:          []gamedata.MusicEntry{orch100},
+		Orchestrions:   []gamedata.MusicEntry{orch100},
+		MusicByKey:     map[string]gamedata.MusicEntry{orch100.Key: orch100},
+		OrchByID:       map[int]gamedata.MusicEntry{100: orch100},
+	}
+	svc := gamedata.NewService(store)
+	app.activateLangState(&langSessionCache{
+		service: svc,
+		status:  svc.GetSystemStatus(),
+	}, false)
+	app.mode = modeReady
+	app.tab = tabWorkbench
+
+	tt := ui.NewTester(app.View, 1366, 768)
+
+	// 1. 第一行保留软件品牌与全局搜索；第二行浅色/深色按钮位于语言按钮左侧，GitHub 位于最右，语言外部简化显示「中/日/EN」
+	brandRect, okBrand := tt.Find(appBrandTitle)
+	globalSearchRect, okSearch := tt.Find(app.t("search.global_label"))
+	themeRect, okTheme := tt.Find(app.t("shell.switch_to_dark"))
+	langRect, okLang := tt.Find(app.t("lang.switch_tip"))
+	shortZHRect, okShortZH := tt.Find("中")
+	ghRect, okGH := tt.Find(app.t("shell.open_github"))
+	if !okBrand || !okSearch || !okTheme || !okLang || !okShortZH || !okGH {
+		t.Fatalf("顶栏或全局控制栏关键控件缺失: brand=%v search=%v theme=%v lang=%v zh=%v github=%v",
+			okBrand, okSearch, okTheme, okLang, okShortZH, okGH)
+	}
+	if brandRect.Y >= titleBarHeight || globalSearchRect.Y >= titleBarHeight {
+		t.Fatalf("软件名与全局搜索应保留在第一行标题栏内: brand=%+v search=%+v", brandRect, globalSearchRect)
+	}
+	if themeRect.Y < titleBarHeight || langRect.Y < titleBarHeight || ghRect.Y < titleBarHeight {
+		t.Fatalf("全局控制栏应位于第一行标题栏下方: theme=%+v lang=%+v gh=%+v", themeRect, langRect, ghRect)
+	}
+	if !(themeRect.X+themeRect.W <= langRect.X && langRect.X+langRect.W < ghRect.X && ghRect.X+ghRect.W <= 1366) {
+		t.Fatalf("浅色/深色按钮应位于语言按钮左侧，且 GitHub 在最右侧: theme=%+v lang=%+v gh=%+v", themeRect, langRect, ghRect)
+	}
+	if shortZHRect.X < langRect.X || shortZHRect.X+shortZHRect.W > langRect.X+langRect.W {
+		t.Fatalf("语言按钮外部应显示简化标签「中」: short=%+v lang=%+v", shortZHRect, langRect)
+	}
+	if tt.HasText("简体中文") {
+		t.Fatalf("未展开下拉菜单时主界面外部不应显示完整「简体中文」")
+	}
+
+	// 验证切换日语/英语时外部简化名称分别为「日」与「EN」
+	app.SetLanguage(i18n.LangJA)
+	tt.Frame()
+	if !tt.HasText("日") || tt.HasText("日本語") {
+		t.Fatalf("日语模式下语言按钮外部应简化显示「日」: %v", tt.Texts())
+	}
+	app.SetLanguage(i18n.LangEN)
+	tt.Frame()
+	if !tt.HasText("EN") || tt.HasText("English") {
+		t.Fatalf("英语模式下语言按钮外部应简化显示「EN」: %v", tt.Texts())
+	}
+	app.SetLanguage(i18n.LangZH)
+	tt.Frame()
+
+	// 2. 点击项目 GitHub 按钮打开仓库主页，点击主题切换按钮直接在浅色/深色间切换并持久化
+	if err := tt.Click(app.t("shell.open_github")); err != nil {
+		t.Fatalf("点击 GitHub 按钮失败: %v", err)
+	}
+	if app.lastOpenedURL != projectGitHubRepoURL {
+		t.Fatalf("点击 GitHub 按钮应打开 %q，实际: %q", projectGitHubRepoURL, app.lastOpenedURL)
+	}
+
+	if err := tt.Click(app.t("shell.switch_to_dark")); err != nil {
+		t.Fatalf("点击切换深色主题失败: %v", err)
+	}
+	if app.cfg.Theme != "dark" {
+		t.Fatalf("点击后应切换为 dark，实际: %q", app.cfg.Theme)
+	}
+	app.flushConfigSave()
+	if saved, err := config.LoadAppConfig(dataDir); err != nil || saved.Theme != "dark" {
+		t.Fatalf("深色主题未持久化保存: cfg=%+v err=%v", saved, err)
+	}
+	if err := tt.Click(app.t("shell.switch_to_light")); err != nil {
+		t.Fatalf("点击切换浅色主题失败: %v", err)
+	}
+	if app.cfg.Theme != "light" {
+		t.Fatalf("再次点击应切回 light，实际: %q", app.cfg.Theme)
+	}
+
+	// 3. 播放音乐时外部只显示歌曲名称与右侧声波图标，直接点击不跳转，光标移开时不显示详情面板
+	tt.Move(20, 20)
+	app.musicPlayer.setMockPlaybackForTest(orch100.Key, true)
+	app.musicPlayer.setMockProgressForTest(42*time.Second, 198*time.Second) // 0:42 / 3:18
+	tt.Frame()
+
+	playingLabel := app.tf("shell.player_status_playing", "title", "序曲 - 发现")
+	pillRect, okPill := tt.Find(playingLabel)
+	songTextRect, okSongText := tt.Find("序曲 - 发现")
+	themeRect, _ = tt.Find(app.t("shell.switch_to_dark"))
+	if !okPill || !okSongText {
+		t.Fatalf("播放音乐时应显示外部播放组件与歌曲名称: pill=%v text=%v", okPill, okSongText)
+	}
+	// 歌曲名在播放组件左侧，右侧留给声波图标，整体位于浅色/深色按钮左侧
+	if !(songTextRect.X >= pillRect.X && songTextRect.X+songTextRect.W < pillRect.X+pillRect.W-10 && pillRect.X+pillRect.W < themeRect.X) {
+		t.Fatalf("播放组件应左显曲名、右留图标并位于主题按钮左侧: text=%+v pill=%+v theme=%+v", songTextRect, pillRect, themeRect)
+	}
+	if tt.HasText("0:42 / 3:18") || tt.HasText(app.t("shell.player_jump_btn")) {
+		t.Fatalf("未悬停时不应展开播放详情面板")
+	}
+
+	// 直接点击外部播放组件不再跳转页面（但因为指针移入了播放组件，会自然悬停展开详情面板）
+	tt.ClickAt(pillRect.X+pillRect.W/2, pillRect.Y+pillRect.H/2)
+	if app.tab != tabWorkbench {
+		t.Fatalf("直接点击外部播放组件不应跳转页面，实际 tab=%v", app.tab)
+	}
+
+	// 4. 光标悬停时向下展开详情面板：展示当前播放时间/总时间、控制按钮及跳转按钮
+	if !app.playerPopoverOpen || !tt.HasText("0:42 / 3:18") || !tt.HasText(app.t("shell.player_jump_btn")) {
+		t.Fatalf("光标悬停播放组件后应向下展开详情面板并显示时间与跳转按钮: open=%v texts=%v", app.playerPopoverOpen, tt.Texts())
+	}
+	timeRect, okTime := tt.Find("0:42 / 3:18")
+	if !okTime || timeRect.Y <= pillRect.Y+pillRect.H {
+		t.Fatalf("详情面板应位于外部播放组件下方: pill=%+v time=%+v", pillRect, timeRect)
+	}
+
+	// 在展开的面板中点击暂停：保留外部组件与面板，切换为静态暂停态与「继续播放」按钮
+	if err := tt.Click(app.t("shell.player_pause")); err != nil {
+		t.Fatalf("在悬停面板中点击暂停失败: %v", err)
+	}
+	if app.musicPlayer.Snapshot().Playing || !app.musicPlayer.Snapshot().Paused {
+		t.Fatalf("点击暂停后状态未更新: %+v", app.musicPlayer.Snapshot())
+	}
+	if _, ok := tt.Find(app.tf("shell.player_status_paused", "title", "序曲 - 发现")); !ok {
+		t.Fatalf("暂停后外部播放组件应切换为已暂停状态")
+	}
+	if err := tt.Click(app.t("shell.player_resume")); err != nil {
+		t.Fatalf("在悬停面板中点击继续播放失败: %v", err)
+	}
+	if !app.musicPlayer.Snapshot().Playing {
+		t.Fatalf("点击继续播放后应恢复播放")
+	}
+
+	// 光标移出外部组件与详情面板后，详情面板自动收起，但外部曲名条继续保留
+	tt.Move(20, 20)
+	if app.playerPopoverOpen || tt.HasText("0:42 / 3:18") {
+		t.Fatalf("光标移出后详情面板应自动收起: open=%v", app.playerPopoverOpen)
+	}
+	if !tt.HasText("序曲 - 发现") {
+		t.Fatalf("光标移出后外部播放曲名仍应保留展示")
+	}
+
+	// 再次悬停展开面板并点击「查看曲目」按钮，跳转到音乐详情页
+	tt.Move(pillRect.X+pillRect.W/2, pillRect.Y+pillRect.H/2)
+	if err := tt.Click(app.t("shell.player_jump_btn")); err != nil {
+		t.Fatalf("点击悬停面板中的跳转按钮失败: %v", err)
+	}
+	if app.tab != tabMusic || app.selectedMusicKey != orch100.Key || app.playerPopoverOpen {
+		t.Fatalf("点击跳转按钮应进入音乐页 #100 并关闭浮层: tab=%v key=%q open=%v", app.tab, app.selectedMusicKey, app.playerPopoverOpen)
+	}
+
+	// 5. 验证 1024×640 最小窗口下悬停面板与点击停止收起隐藏
+	ttMin := ui.NewTester(app.View, 1024, 640)
+	minPillRect, okMinPill := ttMin.Find(playingLabel)
+	minGHRect, okMinGH := ttMin.Find(app.t("shell.open_github"))
+	if !okMinPill || !okMinGH || minPillRect.X < 0 || minGHRect.X+minGHRect.W > 1024 {
+		t.Fatalf("1024x640 下播放组件或 GitHub 按钮越界: pill=%+v (%v) gh=%+v (%v)",
+			minPillRect, okMinPill, minGHRect, okMinGH)
+	}
+	ttMin.Move(minPillRect.X+minPillRect.W/2, minPillRect.Y+minPillRect.H/2)
+	if err := ttMin.Click(app.t("shell.player_stop")); err != nil {
+		t.Fatalf("1024x640 下点击悬停面板停止按钮失败: %v", err)
+	}
+	if app.musicPlayer.Snapshot().Active() || ttMin.HasText("0:42 / 3:18") {
+		t.Fatalf("点击停止后音频会话与详情面板应一并关闭")
+	}
+	if _, ok := ttMin.Find(playingLabel); ok {
+		t.Fatalf("点击停止后外部播放组件应自动收起隐藏")
 	}
 }

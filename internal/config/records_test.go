@@ -124,3 +124,87 @@ func TestUserRecordsRecentCapDedupeAndPersistence(t *testing.T) {
 		t.Fatalf("音乐类型转换辅助函数异常")
 	}
 }
+
+func TestUserRecordsLastVisitedPersistenceAndNormalization(t *testing.T) {
+	tmp := t.TempDir()
+
+	iconZero := 0
+	groupAll := -1
+	rec := UserRecords{
+		LastVisited: LastVisitedRecords{
+			ItemID:          44099,
+			QuestID:         65536,
+			LeveID:          201,
+			AchievementPage: 4,
+			Music:           &RecordRef{Kind: RecordKindOrchestrion, ID: 100},
+			IconID:          &iconZero, // 0 号图标为有效编号，必须保留
+			IconGroupID:     &groupAll,
+			Recent:          &RecordRef{Kind: RecordKindQuest, ID: 65536},
+			FavTab:          "music",
+			FavItemID:       14284,
+			FavQuestID:      68836,
+			FavLeveID:       305,
+			FavAchPage:      2,
+			FavMusic:        &RecordRef{Kind: RecordKindBGM, ID: 10},
+		},
+	}
+
+	// 验证深拷贝互不影响
+	cloned := rec.Clone()
+	*cloned.LastVisited.IconID = 999
+	cloned.LastVisited.Music.ID = 777
+	if *rec.LastVisited.IconID != 0 || rec.LastVisited.Music.ID != 100 {
+		t.Fatalf("Clone 未完成深拷贝: icon=%d music=%+v", *rec.LastVisited.IconID, rec.LastVisited.Music)
+	}
+
+	if err := SaveUserRecords(tmp, rec); err != nil {
+		t.Fatalf("保存上次访问记录失败: %v", err)
+	}
+	reloaded, err := LoadUserRecords(tmp)
+	if err != nil {
+		t.Fatalf("重新加载上次访问记录失败: %v", err)
+	}
+	lv := reloaded.LastVisited
+	if lv.ItemID != 44099 || lv.QuestID != 65536 || lv.LeveID != 201 || lv.AchievementPage != 4 {
+		t.Fatalf("基础页面上次访问记录恢复异常: %+v", lv)
+	}
+	if lv.Music == nil || lv.Music.Kind != RecordKindOrchestrion || lv.Music.ID != 100 {
+		t.Fatalf("音乐上次访问记录恢复异常: %+v", lv.Music)
+	}
+	if lv.IconID == nil || *lv.IconID != 0 || lv.IconGroupID == nil || *lv.IconGroupID != -1 {
+		t.Fatalf("图标 #0 或全部分组恢复异常: icon=%v group=%v", lv.IconID, lv.IconGroupID)
+	}
+	if lv.Recent == nil || lv.Recent.Kind != RecordKindQuest || lv.Recent.ID != 65536 {
+		t.Fatalf("最近页选中记录恢复异常: %+v", lv.Recent)
+	}
+	if lv.FavTab != "music" || lv.FavItemID != 14284 || lv.FavQuestID != 68836 || lv.FavLeveID != 305 || lv.FavAchPage != 2 || lv.FavMusic == nil || lv.FavMusic.Kind != RecordKindBGM || lv.FavMusic.ID != 10 {
+		t.Fatalf("收藏页上次访问记录恢复异常: %+v", lv)
+	}
+
+	// 验证非法值会被归一化清理
+	badIcon := -5
+	badGroup := -9
+	badRec := UserRecords{
+		LastVisited: LastVisitedRecords{
+			ItemID:          -1,
+			AchievementPage: 1,
+			Music:           &RecordRef{Kind: RecordKindItem, ID: 10},
+			IconID:          &badIcon,
+			IconGroupID:     &badGroup,
+			Recent:          &RecordRef{Kind: RecordKindAchievement, ID: 5},
+			FavTab:          "unknown",
+			FavAchPage:      1,
+		},
+	}
+	if err := SaveUserRecords(tmp, badRec); err != nil {
+		t.Fatalf("保存非法字段记录失败: %v", err)
+	}
+	cleaned, err := LoadUserRecords(tmp)
+	if err != nil {
+		t.Fatalf("重新加载归一化记录失败: %v", err)
+	}
+	clv := cleaned.LastVisited
+	if clv.ItemID != 0 || clv.AchievementPage != 0 || clv.Music != nil || clv.IconID != nil || clv.IconGroupID != nil || clv.Recent != nil || clv.FavTab != "" || clv.FavAchPage != 0 {
+		t.Fatalf("非法上次访问记录未正确归一化: %+v", clv)
+	}
+}

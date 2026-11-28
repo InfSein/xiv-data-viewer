@@ -380,7 +380,7 @@ func (a *App) renderChangelogReleaseCard(c *ui.Context, t uiTokens, rel changelo
 					ui.Row(c).FillWidth().Padding(6, 12).Radius(t.radius.md).
 						Background(secBg).Border(hairline, secBorder).
 						Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(8).Children(func() {
-						ui.Text(c, heading).FontSize(t.text.base).TextColor(secText).SingleLine()
+						ui.Text(c, heading).FontSize(t.text.sm).TextColor(secText).SingleLine()
 					})
 
 					ui.Column(c).FillWidth().Padding(0, 6, 0, 10).Gap(10).Children(func() {

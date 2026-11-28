@@ -156,6 +156,11 @@ func (s *Service) IsNewLeve(id int) bool {
 	return add != nil && add.Leves[id]
 }
 
+func (s *Service) IsNewDuty(id int) bool {
+	add := s.LatestAdditions()
+	return add != nil && add.Duties[id]
+}
+
 func (s *Service) IsNewAchievement(id int) bool {
 	add := s.LatestAdditions()
 	return add != nil && add.Achievements[id]
@@ -254,6 +259,7 @@ func (s *Service) GetSystemStatus() SystemStatus {
 			TotalTitles:            s.store.TotalTitles,
 			TotalQuests:            len(s.store.Quests),
 			TotalLeves:             len(s.store.Leves),
+			TotalDuties:            len(s.store.Duties),
 			TotalCollectables:      s.store.TotalCollectables,
 			TotalBGMs:              len(s.store.BGMs),
 			TotalOrchestrions:      len(s.store.Orchestrions),
@@ -268,6 +274,8 @@ func (s *Service) GetSystemStatus() SystemStatus {
 		AchievementCategories: s.store.AchievementCategoryList,
 		QuestSections:         s.store.QuestSectionList,
 		LeveAssignmentTypes:   s.store.LeveAssignmentTypes,
+		DutyTypes:             s.store.DutyTypeList,
+		DutyExpansions:        s.store.DutyExpansionList,
 		MusicCategories:       s.store.MusicCategoryList,
 		MusicExpansions:       s.store.MusicExpansionList,
 		IconGroups:            iconGroups,
@@ -2049,6 +2057,178 @@ func (s *Service) GetLeveDetail(leveID int) *LeveEntry {
 	return &lv
 }
 
+func (s *Service) filterDuties(query DutySearchQuery) []DutyEntry {
+	if s == nil || s.store == nil {
+		return nil
+	}
+	qRaw := strings.TrimSpace(query.Q)
+	qLower := toLowerFast(qRaw)
+	numericQuery := parseExactPositiveID(qRaw)
+	filter := query.Filter
+	if filter == "" {
+		filter = "all"
+	}
+
+	type dutyMatch struct {
+		entry DutyEntry
+		rank  int
+	}
+	latestAdd := s.LatestAdditions()
+	matches := make([]dutyMatch, 0, 128)
+	for _, d := range s.store.Duties {
+		if query.NewOnly && (latestAdd == nil || !latestAdd.Duties[d.ID]) {
+			continue
+		}
+		if query.ContentTypeID > 0 && d.ContentTypeID != query.ContentTypeID {
+			continue
+		}
+		if query.ExpansionID >= 0 && d.ExpansionID != query.ExpansionID {
+			continue
+		}
+		if query.MinLevel > 0 && d.ClassJobLevelRequired < query.MinLevel {
+			continue
+		}
+		if query.MaxLevel > 0 && d.ClassJobLevelRequired > query.MaxLevel {
+			continue
+		}
+		switch filter {
+		case "dungeon":
+			if d.ContentTypeID != 2 {
+				continue
+			}
+		case "trial":
+			if d.ContentTypeID != 4 {
+				continue
+			}
+		case "raid":
+			if d.ContentTypeID != 5 && d.ContentTypeID != 28 && d.ContentTypeID != 37 {
+				continue
+			}
+		case "highend":
+			if !d.HighEndDuty && d.ContentTypeID != 28 && d.ContentTypeID != 37 {
+				continue
+			}
+		case "duty_support":
+			if !d.HasDutySupport {
+				continue
+			}
+		case "pvp":
+			if !d.IsPvP && d.ContentTypeID != 6 {
+				continue
+			}
+		}
+
+		rank := 0
+		if qRaw != "" {
+			matchedRank, _, ok := matchNameByContains(qRaw, qLower, d.NameCn, d.NameZh, d.NameJa, d.NameEn, d.NameShort)
+			if numericQuery > 0 && d.ID == numericQuery && (!ok || matchedRank > 2) {
+				matchedRank = 2
+				ok = true
+			}
+			if !ok {
+				if !strings.Contains(toLowerFast(d.ShortCode), qLower) &&
+					!strings.Contains(toLowerFast(d.ContentTypeName), qLower) &&
+					!strings.Contains(toLowerFast(d.UICategoryName), qLower) &&
+					!strings.Contains(toLowerFast(d.PlaceName), qLower) &&
+					!strings.Contains(toLowerFast(d.ExpansionName), qLower) {
+					continue
+				}
+				matchedRank = 7
+			}
+			rank = matchedRank
+		}
+		matches = append(matches, dutyMatch{entry: d, rank: rank})
+	}
+	if qRaw != "" && len(matches) > 1 {
+		sort.SliceStable(matches, func(i, j int) bool {
+			return matches[i].rank < matches[j].rank
+		})
+	}
+	filtered := make([]DutyEntry, len(matches))
+	for i, m := range matches {
+		filtered[i] = m.entry
+	}
+	return filtered
+}
+
+// SearchDuties 搜索与筛选副本列表。
+func (s *Service) SearchDuties(query DutySearchQuery) DutySearchResponse {
+	filtered := s.filterDuties(query)
+	pageSize := query.PageSize
+	if pageSize <= 0 {
+		pageSize = 30
+	}
+	if pageSize > 100 {
+		pageSize = 100
+	}
+	page, totalPages, start, end := paginateRange(len(filtered), query.Page, pageSize)
+	var items []DutyEntry
+	if start < end {
+		items = filtered[start:end]
+	}
+	return DutySearchResponse{
+		Items:      items,
+		Total:      len(filtered),
+		Page:       page,
+		PageSize:   pageSize,
+		TotalPages: totalPages,
+	}
+}
+
+// LocateDutyPage 在当前筛选条件下定位指定副本所在分页并返回该页结果。
+func (s *Service) LocateDutyPage(query DutySearchQuery, dutyID int) (DutySearchResponse, bool) {
+	if s == nil || s.store == nil || dutyID <= 0 {
+		return DutySearchResponse{}, false
+	}
+	filtered := s.filterDuties(query)
+	idx := -1
+	for i, d := range filtered {
+		if d.ID == dutyID {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		return DutySearchResponse{}, false
+	}
+	pageSize := query.PageSize
+	if pageSize <= 0 {
+		pageSize = 30
+	}
+	if pageSize > 100 {
+		pageSize = 100
+	}
+	page, totalPages, start, end := paginateRange(len(filtered), idx/pageSize+1, pageSize)
+	var items []DutyEntry
+	if start < end {
+		items = filtered[start:end]
+	}
+	return DutySearchResponse{
+		Items:      items,
+		Total:      len(filtered),
+		Page:       page,
+		PageSize:   pageSize,
+		TotalPages: totalPages,
+	}, true
+}
+
+// GetDutyDetail 根据副本 ID（ContentFinderCondition）返回完整副本详情。
+func (s *Service) GetDutyDetail(dutyID int) *DutyEntry {
+	if s == nil || s.store == nil || dutyID <= 0 {
+		return nil
+	}
+	if d, ok := s.store.DutyByID[dutyID]; ok {
+		return &d
+	}
+	for _, d := range s.store.Duties {
+		if d.ID == dutyID {
+			cp := d
+			return &cp
+		}
+	}
+	return nil
+}
+
 // toLowerFast 在无需转换（如纯小写 ASCII 或常见不含大写字母的中文/日文）时避免额外分配。
 func toLowerFast(s string) string {
 	for i := 0; i < len(s); i++ {
@@ -2227,10 +2407,12 @@ func selectTopGlobalHits(groups [][]GlobalSearchHit, maxTotal int) ([]GlobalSear
 			return 2
 		case GlobalHitAchievement:
 			return 3
-		case GlobalHitMusic:
+		case GlobalHitDuty:
 			return 4
-		default:
+		case GlobalHitMusic:
 			return 5
+		default:
+			return 6
 		}
 	}
 	sort.SliceStable(selected, func(i, j int) bool {
@@ -2254,7 +2436,7 @@ func (s *Service) SearchGlobal(rawQuery string, maxTotal int) GlobalSearchResult
 	qLower := toLowerFast(q)
 	idTarget := parseExactPositiveID(q)
 
-	var itemHits, questHits, leveHits, achHits, musicHits []GlobalSearchHit
+	var itemHits, questHits, leveHits, achHits, dutyHits, musicHits []GlobalSearchHit
 
 	for _, it := range s.store.ItemSummaries {
 		rank, alias, ok := matchNameByContains(q, qLower, it.NameCn, it.NameZh, it.NameJa, it.NameEn)
@@ -2417,7 +2599,35 @@ func (s *Service) SearchGlobal(rawQuery string, maxTotal int) GlobalSearchResult
 		})
 	}
 
-	hits, totalMatched := selectTopGlobalHits([][]GlobalSearchHit{itemHits, questHits, leveHits, achHits, musicHits}, maxTotal)
+	for _, d := range s.store.Duties {
+		rank, alias, ok := matchNameByContains(q, qLower, d.NameCn, d.NameZh, d.NameJa, d.NameEn, d.NameShort)
+		if idTarget > 0 && d.ID == idTarget && (!ok || rank > 2) {
+			rank = 2
+			alias = ""
+			ok = true
+		}
+		if !ok {
+			continue
+		}
+		cat := d.ContentTypeName
+		if cat == "" {
+			cat = d.UICategoryName
+		}
+		dutyHits = append(dutyHits, GlobalSearchHit{
+			Kind:         GlobalHitDuty,
+			ID:           d.ID,
+			Title:        d.NameCn,
+			MatchedAlias: alias,
+			Category:     cat,
+			ItemLevel:    d.ItemLevelRequired,
+			Level:        d.ClassJobLevelRequired,
+			IconID:       d.IconID,
+			matchRank:    rank,
+			sortLevel:    d.ClassJobLevelRequired,
+		})
+	}
+
+	hits, totalMatched := selectTopGlobalHits([][]GlobalSearchHit{itemHits, questHits, leveHits, achHits, dutyHits, musicHits}, maxTotal)
 	return GlobalSearchResult{
 		Query:        q,
 		Hits:         hits,

@@ -15,7 +15,7 @@ import (
 
 func TestResolveUserDataDirUsesSlugDirectory(t *testing.T) {
 	appDataRoot := t.TempDir()
-	mygo.App.SetName("艾欧泽亚数据工作台")
+	mygo.App.SetName("XIV Data Viewer")
 	mygo.App.SetPath(mygo.PathAppData, appDataRoot)
 	mygo.App.SetPath(mygo.PathUserData, "")
 	t.Cleanup(func() {

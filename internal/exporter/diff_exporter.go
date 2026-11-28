@@ -159,7 +159,7 @@ func DefaultDiffExportKind(entityType string) DiffExportKind {
 // DiffEntitySupportsIcons 返回当前对比分类是否包含可导出的图标资源。
 func DiffEntitySupportsIcons(entityType string) bool {
 	switch entityType {
-	case "icon", "item", "quest", "leve", "achievement", "all", "":
+	case "icon", "item", "quest", "leve", "achievement", "duty", "all", "":
 		return true
 	default:
 		return false
@@ -918,6 +918,8 @@ func localizedEntityLabel(lang i18n.Lang, entity string) string {
 		return i18n.T(lang, "diff.entity_leve")
 	case "achievement":
 		return i18n.T(lang, "diff.entity_achievement")
+	case "duty":
+		return i18n.T(lang, "diff.entity_duty")
 	case "bgm":
 		return i18n.T(lang, "diff.entity_bgm")
 	case "icon":

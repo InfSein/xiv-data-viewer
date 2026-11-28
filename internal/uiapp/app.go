@@ -6,10 +6,10 @@ import (
 	"io/fs"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/InfSein/xiv-data-viewer/internal/backup"
@@ -55,6 +55,7 @@ const (
 	tabQuests
 	tabLeves
 	tabAchievements
+	tabDuties
 	tabMusic
 	tabIcons
 	tabRecent
@@ -122,6 +123,9 @@ type App struct {
 	globalSearchRes      gamedata.GlobalSearchResult
 	statusPopoverOpen    bool
 	langPopoverOpen      bool
+	playerPopoverOpen    bool
+	playerSeekPos        float64
+	lastOpenedURL        string
 
 	// 多语言会话缓存与共享只读客户端句柄（消除切语言重加载与图标闪烁）
 	langSwitching      bool
@@ -236,6 +240,16 @@ type App struct {
 	achScroll     ui.ScrollState
 	scrollAchToID int
 
+	// 副本视图状态
+	dutyQuery          gamedata.DutySearchQuery
+	dutyPageStr        string
+	dutyRes            gamedata.DutySearchResponse
+	dutyListScroll     ui.ScrollState
+	dutyDetailScroll   ui.ScrollState
+	scrollDutyListToID int
+	selectedDutyID     int
+	selectedDuty       *gamedata.DutyEntry
+
 	// 音乐（游戏 BGM 与管弦乐琴）视图状态
 	musicQuery         gamedata.MusicSearchQuery
 	musicPageStr       string
@@ -263,6 +277,7 @@ type App struct {
 	iconGroupScroll        ui.ScrollState
 	iconGridState          ui.GridState
 	iconGridSelIdx         int
+	iconPendingScrollToSel bool
 	iconInspectorScroll    ui.ScrollState
 	selectedIconID         int // < 0 表示未选中（注意 #0 为有效图标编号）
 	selectedIconDetail     *gamedata.IconEntry
@@ -297,6 +312,7 @@ type App struct {
 	recentPage                  int
 	recentPageStr               string
 	recentListScroll            ui.ScrollState
+	scrollRecentListKey         string
 	recentSelectedKind          config.RecordKind
 	recentSelectedID            int
 	recentItemDetail            *gamedata.ItemDetail
@@ -314,6 +330,8 @@ type App struct {
 	recentQuestScroll           ui.ScrollState
 	recentLeve                  *gamedata.LeveEntry
 	recentLeveScroll            ui.ScrollState
+	recentDuty                  *gamedata.DutyEntry
+	recentDutyScroll            ui.ScrollState
 	recentMusicDetail           *gamedata.MusicEntry
 	recentMusicScroll           ui.ScrollState
 	recentMusicAudioSlot        musicAudioSlot
@@ -325,6 +343,7 @@ type App struct {
 	favItemPage              int
 	favItemPageStr           string
 	favItemScroll            ui.ScrollState
+	scrollFavItemListToID    int
 	favSelectedItemID        int
 	favItemDetail            *gamedata.ItemDetail
 	favItemRecipeIdx         int
@@ -334,6 +353,7 @@ type App struct {
 	favQuestPage             int
 	favQuestPageStr          string
 	favQuestScroll           ui.ScrollState
+	scrollFavQuestListToID   int
 	favSelectedQuestID       int
 	favQuest                 *gamedata.QuestEntry
 	favQuestText             *gamedata.QuestTextData
@@ -350,9 +370,19 @@ type App struct {
 	favLevePage              int
 	favLevePageStr           string
 	favLeveScroll            ui.ScrollState
+	scrollFavLeveListToID    int
 	favSelectedLeveID        int
 	favLeve                  *gamedata.LeveEntry
 	favLeveDetailScroll      ui.ScrollState
+	favDutyQ                 string
+	favDutyFilter            string // all|dungeon|trial|raid|highend|duty_support|pvp
+	favDutyPage              int
+	favDutyPageStr           string
+	favDutyScroll            ui.ScrollState
+	scrollFavDutyListToID    int
+	favSelectedDutyID        int
+	favDuty                  *gamedata.DutyEntry
+	favDutyDetailScroll      ui.ScrollState
 	favAchQ                  string
 	favAchFilter             string // all|with_title|with_item
 	favAchPage               int
@@ -363,6 +393,7 @@ type App struct {
 	favMusicPage             int
 	favMusicPageStr          string
 	favMusicScroll           ui.ScrollState
+	scrollFavMusicListKey    string
 	favSelectedMusicKey      string
 	favMusicDetail           *gamedata.MusicEntry
 	favMusicDetailScroll     ui.ScrollState
@@ -412,24 +443,25 @@ type App struct {
 	diffExportError          string
 
 	// 全量文本检索视图状态
-	textSearchQ         string
-	textSearchScope     gamedata.TextSearchScope
-	textSearchSheet     string
-	textSearchPage      int
-	textSearchPageSize  int
-	textSearchPageStr   string
-	textSearchRes       gamedata.TextSearchResponse
-	textSearchScroll    ui.ScrollState
-	textSearchIdxBusy   bool
-	textSearchIdxErr    string
-	textSearchIdxProg   gamedata.TextIndexProgress
-	textSearchIdxSeq    uint64
-	textSearchIdxCancel context.CancelFunc
-	textSearchRunSeq    uint64
-	textSearchRunCancel context.CancelFunc
-	textSearchBusy      bool
-	textSearchExpanded  map[uint32]bool
-	textIndexCache      map[string]*gamedata.TextSearchIndex
+	textSearchQ          string
+	textSearchScope      gamedata.TextSearchScope
+	textSearchSheet      string
+	textSearchPage       int
+	textSearchPageSize   int
+	textSearchPageStr    string
+	textSearchRes        gamedata.TextSearchResponse
+	textSearchScroll     ui.ScrollState
+	textSearchIdxBusy    bool
+	textSearchIdxErr     string
+	textSearchIdxProg    gamedata.TextIndexProgress
+	textSearchProgLatest atomic.Pointer[gamedata.TextIndexProgress]
+	textSearchIdxSeq     uint64
+	textSearchIdxCancel  context.CancelFunc
+	textSearchRunSeq     uint64
+	textSearchRunCancel  context.CancelFunc
+	textSearchBusy       bool
+	textSearchExpanded   map[uint32]bool
+	textIndexCache       map[string]*gamedata.TextSearchIndex
 
 	// 更新日志视图状态
 	changelogFS        fs.FS
@@ -536,6 +568,13 @@ func NewApp(appVersion, dataDir string, schemasFS fs.FS) *App {
 			PageSize: 30,
 		},
 		achPageStr: "1",
+		dutyQuery: gamedata.DutySearchQuery{
+			Filter:      "all",
+			ExpansionID: -1,
+			Page:        1,
+			PageSize:    30,
+		},
+		dutyPageStr: "1",
 		musicQuery: gamedata.MusicSearchQuery{
 			Kind:        "all",
 			ExpansionID: -1,
@@ -558,6 +597,9 @@ func NewApp(appVersion, dataDir string, schemasFS fs.FS) *App {
 		favLeveKind:        "all",
 		favLevePage:        1,
 		favLevePageStr:     "1",
+		favDutyFilter:      "all",
+		favDutyPage:        1,
+		favDutyPageStr:     "1",
 		favAchFilter:       "all",
 		favAchPage:         1,
 		favAchPageStr:      "1",
@@ -719,10 +761,7 @@ func (a *App) rebuildFavIndex() {
 }
 
 func (a *App) saveRecordsAsync() {
-	recCopy := config.UserRecords{
-		Recent:    slices.Clone(a.records.Recent),
-		Favorites: slices.Clone(a.records.Favorites),
-	}
+	recCopy := a.records.Clone()
 	if a.win == nil {
 		_ = config.SaveUserRecords(a.dataDir, recCopy)
 		return
@@ -783,20 +822,88 @@ func (a *App) toggleFavorite(kind config.RecordKind, id int) bool {
 	return fav
 }
 
-func (a *App) recordRecent(kind config.RecordKind, id int) {
+func (a *App) recordRecent(kind config.RecordKind, id int) bool {
 	if a.records.RecordRecent(kind, id, time.Now()) {
 		if a.tab != tabRecent {
 			a.recentSelectedKind = ""
 			a.recentSelectedID = 0
+			a.records.LastVisited.Recent = nil
 		}
 		a.saveRecordsAsync()
+		return true
 	}
+	return false
+}
+
+func (a *App) persistLastVisitedAchPage(page int) {
+	norm := 0
+	if page > 1 {
+		norm = page
+	}
+	if a.records.LastVisited.AchievementPage == norm {
+		return
+	}
+	a.records.LastVisited.AchievementPage = norm
+	a.saveRecordsAsync()
+}
+
+func (a *App) persistLastVisitedIcon(iconID, groupID int) {
+	if iconID < 0 {
+		return
+	}
+	if groupID < -1 {
+		groupID = -1
+	}
+	sameIcon := a.records.LastVisited.IconID != nil && *a.records.LastVisited.IconID == iconID
+	sameGroup := a.records.LastVisited.IconGroupID != nil && *a.records.LastVisited.IconGroupID == groupID
+	if sameIcon && sameGroup {
+		return
+	}
+	idCopy := iconID
+	grpCopy := groupID
+	a.records.LastVisited.IconID = &idCopy
+	a.records.LastVisited.IconGroupID = &grpCopy
+	a.saveRecordsAsync()
+}
+
+func (a *App) persistLastVisitedRecent(kind config.RecordKind, id int) {
+	if id <= 0 {
+		return
+	}
+	if cur := a.records.LastVisited.Recent; cur != nil && cur.Kind == kind && cur.ID == id {
+		return
+	}
+	a.records.LastVisited.Recent = &config.RecordRef{Kind: kind, ID: id}
+	a.saveRecordsAsync()
+}
+
+func (a *App) persistLastVisitedFavTab(tab string) {
+	if a.records.LastVisited.FavTab == tab {
+		return
+	}
+	a.records.LastVisited.FavTab = tab
+	a.saveRecordsAsync()
+}
+
+func (a *App) persistLastVisitedFavAchPage(page int) {
+	norm := 0
+	if page > 1 {
+		norm = page
+	}
+	if a.records.LastVisited.FavAchPage == norm {
+		return
+	}
+	a.records.LastVisited.FavAchPage = norm
+	a.saveRecordsAsync()
 }
 
 func (a *App) clearRecent() {
-	if a.records.ClearRecent() {
+	clearedRecent := a.records.ClearRecent()
+	hadLastRecent := a.records.LastVisited.Recent != nil
+	if clearedRecent || hadLastRecent {
 		a.recentSelectedKind = ""
 		a.recentSelectedID = 0
+		a.records.LastVisited.Recent = nil
 		a.recentItemDetail = nil
 		a.recentQuest = nil
 		a.recentQuestText = nil
@@ -804,6 +911,7 @@ func (a *App) clearRecent() {
 		a.recentQuestCutscenes = nil
 		a.recentQuestCutscenesLoading = false
 		a.recentLeve = nil
+		a.recentDuty = nil
 		a.recentMusicDetail = nil
 		a.recentMusicAudioSlot = musicAudioSlot{}
 		a.recentPage = 1
@@ -1064,7 +1172,8 @@ func (a *App) View(c *ui.Context) {
 			(a.diffExportProgress != nil && a.diffExportProgress.IsRunning)
 		snapActive := a.diffBusy || a.snapCatalogBusy || a.snapDownID != ""
 		iconLoadingActive := a.iconIndexLoading && (a.tab == tabIcons || a.iconExportOpen)
-		if musicPlaying || exportRunning || a.textSearchIdxBusy || a.textSearchBusy || snapActive || iconLoadingActive {
+		textLoadingActive := (a.textSearchIdxBusy || a.textSearchBusy) && a.tab == tabTextSearch
+		if musicPlaying || exportRunning || textLoadingActive || snapActive || iconLoadingActive {
 			c.After(120 * time.Millisecond)
 		} else {
 			c.After(time.Second)
@@ -1220,6 +1329,8 @@ func (a *App) startBackgroundIconIndexLoad() {
 		a.pendingInspectIconID = -1
 		if pendingID >= 0 && a.tab == tabIcons {
 			a.inspectIconFromOtherTab(pendingID)
+		} else if a.selectedIconID < 0 && a.restorePersistedIconSelection() {
+			// 已恢复上次访问的图标及分组
 		} else {
 			a.refreshIcons(a.selectedIconID < 0)
 		}
@@ -1298,6 +1409,7 @@ func (a *App) resetLangCacheAndReaders() {
 	a.versionStatus = nil
 	a.latestAdd = nil
 	a.latestAddSeq++
+	a.stopMusicPlayback()
 
 	if a.sharedCNReader != nil {
 		_ = a.sharedCNReader.Close()
@@ -1386,6 +1498,7 @@ func (a *App) activateLangState(state *langSessionCache, preserveSelection bool)
 	prevDetailScroll := a.detailScroll.Y
 	prevQuestID := a.selectedQuestID
 	prevLeveID := a.selectedLeveID
+	prevDutyID := a.selectedDutyID
 	prevMusicKind := a.selectedMusicKind
 	prevMusicID := a.selectedMusicID
 	prevIconID := a.selectedIconID
@@ -1427,6 +1540,8 @@ func (a *App) activateLangState(state *langSessionCache, preserveSelection bool)
 	a.refreshQuests()
 	if preserveSelection && prevQuestID > 0 && a.service.GetQuestDetail(prevQuestID) != nil {
 		a.jumpToQuestInternal(prevQuestID, false)
+	} else if !preserveSelection && a.records.LastVisited.QuestID > 0 && a.service.GetQuestDetail(a.records.LastVisited.QuestID) != nil {
+		a.jumpToQuestInternal(a.records.LastVisited.QuestID, false)
 	} else if len(a.questRes.Items) > 0 {
 		a.selectQuestInternal(a.questRes.Items[0].ID, false)
 	} else {
@@ -1437,17 +1552,37 @@ func (a *App) activateLangState(state *langSessionCache, preserveSelection bool)
 	a.refreshLeves()
 	if preserveSelection && prevLeveID > 0 && a.service.GetLeveDetail(prevLeveID) != nil {
 		a.jumpToLeveInternal(prevLeveID, false)
+	} else if !preserveSelection && a.records.LastVisited.LeveID > 0 && a.service.GetLeveDetail(a.records.LastVisited.LeveID) != nil {
+		a.jumpToLeveInternal(a.records.LastVisited.LeveID, false)
 	} else if len(a.leveRes.Items) > 0 {
 		a.selectLeveInternal(a.leveRes.Items[0].ID, false)
 	} else {
 		a.selectedLeveID = 0
 		a.selectedLeve = nil
 	}
+	if !preserveSelection && a.records.LastVisited.AchievementPage > 1 {
+		a.achQuery.Page = a.records.LastVisited.AchievementPage
+	}
 	a.refreshAchievements()
+
+	a.refreshDuties()
+	if preserveSelection && prevDutyID > 0 && a.service.GetDutyDetail(prevDutyID) != nil {
+		a.jumpToDutyInternal(prevDutyID, false)
+	} else if !preserveSelection && a.records.LastVisited.DutyID > 0 && a.service.GetDutyDetail(a.records.LastVisited.DutyID) != nil {
+		a.jumpToDutyInternal(a.records.LastVisited.DutyID, false)
+	} else if len(a.dutyRes.Items) > 0 {
+		a.selectDutyInternal(a.dutyRes.Items[0].ID, false)
+	} else {
+		a.selectedDutyID = 0
+		a.selectedDuty = nil
+	}
 
 	a.refreshMusicList()
 	if preserveSelection && prevMusicID > 0 && a.service.GetMusicDetail(prevMusicKind, prevMusicID) != nil {
 		a.jumpToMusicInternal(prevMusicKind, prevMusicID, false)
+	} else if !preserveSelection && a.records.LastVisited.Music != nil && a.records.LastVisited.Music.ID > 0 &&
+		a.service.GetMusicDetail(config.MusicKindOfRecord(a.records.LastVisited.Music.Kind), a.records.LastVisited.Music.ID) != nil {
+		a.jumpToMusicInternal(config.MusicKindOfRecord(a.records.LastVisited.Music.Kind), a.records.LastVisited.Music.ID, false)
 	} else if len(a.musicRes.Items) > 0 {
 		a.selectMusicInternal(a.musicRes.Items[0].Kind, a.musicRes.Items[0].ID, false)
 	} else {
@@ -1464,6 +1599,7 @@ func (a *App) activateLangState(state *langSessionCache, preserveSelection bool)
 		a.pendingInspectIconID = -1
 		a.iconQuery.GroupID = -1
 		a.selectedIconID = -1
+		a.iconPendingScrollToSel = false
 	} else {
 		if a.iconQuery.GroupID >= 0 && a.service.IconsReady() && !a.hasIconGroup(a.iconQuery.GroupID) {
 			a.iconQuery.GroupID = -1
@@ -1471,7 +1607,9 @@ func (a *App) activateLangState(state *langSessionCache, preserveSelection bool)
 		a.selectedIconID = prevIconID
 	}
 	if a.service.IconsReady() {
-		a.refreshIcons(!preserveSelection)
+		if preserveSelection || !a.restorePersistedIconSelection() {
+			a.refreshIcons(!preserveSelection)
+		}
 	} else {
 		a.iconRes = gamedata.IconSearchResponse{}
 		a.iconGridSelIdx = -1
@@ -1482,6 +1620,8 @@ func (a *App) activateLangState(state *langSessionCache, preserveSelection bool)
 	if preserveSelection && prevItemID > 0 && a.service.GetItemDetail(prevItemID) != nil {
 		a.jumpToItemInternal(prevItemID, false)
 		a.detailScroll.Y = prevDetailScroll
+	} else if !preserveSelection && a.records.LastVisited.ItemID > 0 && a.service.GetItemDetail(a.records.LastVisited.ItemID) != nil {
+		a.jumpToItemInternal(a.records.LastVisited.ItemID, false)
 	} else if a.service.GetItemDetail(44099) != nil {
 		a.selectItemInternal(44099, false)
 	} else if len(a.itemRes.Items) > 0 {
@@ -1491,6 +1631,10 @@ func (a *App) activateLangState(state *langSessionCache, preserveSelection bool)
 		a.selectedDetail = nil
 	}
 
+	if !preserveSelection {
+		a.restoreRecentSelection()
+		a.restoreFavoriteSelections()
+	}
 	a.refreshRecentAndFavoriteDetails()
 
 	if !preserveSelection || a.diffRegion == "" ||
@@ -1739,7 +1883,11 @@ func (a *App) selectItemInternal(itemID int, record bool) {
 	a.detailScroll.Y = 0
 
 	if record {
-		a.recordRecent(config.RecordKindItem, itemID)
+		changed := a.records.LastVisited.ItemID != itemID
+		a.records.LastVisited.ItemID = itemID
+		if !a.recordRecent(config.RecordKindItem, itemID) && changed {
+			a.saveRecordsAsync()
+		}
 	}
 }
 
@@ -1897,7 +2045,11 @@ func (a *App) selectQuestInternal(questID int, record bool) {
 	a.selectedQuestCutscenes = nil
 
 	if record {
-		a.recordRecent(config.RecordKindQuest, questID)
+		changed := a.records.LastVisited.QuestID != questID
+		a.records.LastVisited.QuestID = questID
+		if !a.recordRecent(config.RecordKindQuest, questID) && changed {
+			a.saveRecordsAsync()
+		}
 	}
 
 	isCur := func() bool { return a.selectedQuestID == questID }
@@ -1994,7 +2146,11 @@ func (a *App) selectLeveInternal(leveID int, record bool) {
 	a.selectedLeve = detail
 	a.leveDetailScroll.Y = 0
 	if record {
-		a.recordRecent(config.RecordKindLeve, leveID)
+		changed := a.records.LastVisited.LeveID != leveID
+		a.records.LastVisited.LeveID = leveID
+		if !a.recordRecent(config.RecordKindLeve, leveID) && changed {
+			a.saveRecordsAsync()
+		}
 	}
 }
 
@@ -2041,6 +2197,86 @@ func (a *App) jumpToLeveInternal(leveID int, record bool) {
 func (a *App) inspectLeveFromOtherTab(leveID int) {
 	a.jumpToLeve(leveID)
 	a.navigateTab(tabLeves)
+}
+
+func (a *App) refreshDuties() {
+	if a.service == nil {
+		return
+	}
+	a.dutyRes = a.service.SearchDuties(a.dutyQuery)
+	a.dutyQuery.Page = a.dutyRes.Page
+	a.dutyPageStr = strconv.Itoa(a.dutyRes.Page)
+	a.dutyListScroll.Y = 0
+}
+
+func (a *App) selectDuty(dutyID int) {
+	a.selectDutyInternal(dutyID, true)
+}
+
+func (a *App) selectDutyInternal(dutyID int, record bool) {
+	if a.service == nil || dutyID <= 0 {
+		return
+	}
+	detail := a.service.GetDutyDetail(dutyID)
+	if detail == nil {
+		return
+	}
+	a.selectedDutyID = dutyID
+	a.selectedDuty = detail
+	a.dutyDetailScroll.Y = 0
+	if record {
+		changed := a.records.LastVisited.DutyID != dutyID
+		a.records.LastVisited.DutyID = dutyID
+		if !a.recordRecent(config.RecordKindDuty, dutyID) && changed {
+			a.saveRecordsAsync()
+		}
+	}
+}
+
+func (a *App) locateDutyInList(dutyID int) {
+	if a.service == nil || dutyID <= 0 {
+		return
+	}
+	res, ok := a.service.LocateDutyPage(a.dutyQuery, dutyID)
+	if !ok {
+		pageSize := a.dutyQuery.PageSize
+		if pageSize <= 0 {
+			pageSize = 30
+		}
+		a.dutyQuery = gamedata.DutySearchQuery{
+			Filter:      "all",
+			ExpansionID: -1,
+			Page:        1,
+			PageSize:    pageSize,
+		}
+		res, ok = a.service.LocateDutyPage(a.dutyQuery, dutyID)
+	}
+	if ok {
+		if a.dutyQuery.Page != res.Page {
+			a.dutyListScroll.Y = 0
+		}
+		a.dutyQuery.Page = res.Page
+		a.dutyPageStr = strconv.Itoa(res.Page)
+		a.dutyRes = res
+		a.scrollDutyListToID = dutyID
+	}
+}
+
+func (a *App) jumpToDuty(dutyID int) {
+	a.jumpToDutyInternal(dutyID, true)
+}
+
+func (a *App) jumpToDutyInternal(dutyID int, record bool) {
+	if a.service == nil || dutyID <= 0 {
+		return
+	}
+	a.selectDutyInternal(dutyID, record)
+	a.locateDutyInList(dutyID)
+}
+
+func (a *App) inspectDutyFromOtherTab(dutyID int) {
+	a.jumpToDuty(dutyID)
+	a.navigateTab(tabDuties)
 }
 
 // inspectAchievementFromOtherTab 跳转至成就页并按 ID 筛选定位目标成就；若无匹配且存在奖励道具则回退跳转道具详情。
@@ -2104,6 +2340,17 @@ func (a *App) jumpToModuleSearch(target activeTab) {
 		a.achQuery.Q = q
 		a.achQuery.Page = 1
 		a.refreshAchievements()
+	case tabDuties:
+		a.dutyQuery.Q = q
+		a.dutyQuery.Page = 1
+		a.refreshDuties()
+		if a.dutyRes.Total == 0 && q != "" && a.hasDutyFilter() {
+			a.dutyQuery.Filter = "all"
+			a.dutyQuery.ContentTypeID = 0
+			a.dutyQuery.ExpansionID = -1
+			a.dutyQuery.NewOnly = false
+			a.refreshDuties()
+		}
 	case tabMusic:
 		a.musicQuery.Q = q
 		a.musicQuery.Page = 1
@@ -2160,6 +2407,8 @@ func (a *App) openGlobalSearchHit(hit gamedata.GlobalSearchHit) {
 		a.inspectLeveFromOtherTab(hit.ID)
 	case gamedata.GlobalHitAchievement:
 		a.inspectAchievementFromOtherTab(hit.ID, hit.RewardItemID)
+	case gamedata.GlobalHitDuty:
+		a.inspectDutyFromOtherTab(hit.ID)
 	case gamedata.GlobalHitMusic:
 		a.inspectMusicFromOtherTab(hit.MusicKind, hit.ID)
 	}
@@ -2196,7 +2445,9 @@ func (a *App) inspectIconFromOtherTab(iconID int) {
 	}
 	if a.iconGridSelIdx >= 0 {
 		a.iconGridState.ScrollIntoView(a.iconGridSelIdx)
+		a.iconPendingScrollToSel = true
 	}
+	a.persistLastVisitedIcon(a.selectedIconID, a.iconQuery.GroupID)
 	a.navigateTab(tabIcons)
 }
 
@@ -2563,6 +2814,11 @@ func (a *App) refreshLatestAdditions() {
 				a.achQuery.Page = 1
 				a.refreshAchievements()
 			}
+			if a.dutyQuery.NewOnly {
+				a.dutyQuery.NewOnly = false
+				a.dutyQuery.Page = 1
+				a.refreshDuties()
+			}
 			if a.musicQuery.NewOnly {
 				a.musicQuery.NewOnly = false
 				a.musicQuery.Page = 1
@@ -2586,6 +2842,9 @@ func (a *App) refreshLatestAdditions() {
 		}
 		if a.achQuery.NewOnly {
 			a.refreshAchievements()
+		}
+		if a.dutyQuery.NewOnly {
+			a.refreshDuties()
 		}
 		if a.musicQuery.NewOnly {
 			a.refreshMusicList()
@@ -2614,6 +2873,7 @@ func (a *App) refreshLatestAdditions() {
 
 func (a *App) openMap(marker MapMarkerData) {
 	a.langPopoverOpen = false
+	a.playerPopoverOpen = false
 	a.statusPopoverOpen = false
 	a.globalSearchOpen = false
 	cp := marker
@@ -2623,6 +2883,7 @@ func (a *App) openMap(marker MapMarkerData) {
 
 func (a *App) openExportModal() {
 	a.langPopoverOpen = false
+	a.playerPopoverOpen = false
 	a.statusPopoverOpen = false
 	a.globalSearchOpen = false
 	a.exportError = ""
@@ -2955,6 +3216,28 @@ func (a *App) pickDirectoryAsync(title, defaultPath string, onPicked func(dir st
 			onPicked(picked)
 		})
 	}()
+}
+
+const projectGitHubRepoURL = updater.DefaultWebBaseURL + "/" + updater.DefaultRepo
+
+func (a *App) openExternalURL(c *ui.Context, rawURL string) {
+	u := strings.TrimSpace(rawURL)
+	if u == "" {
+		return
+	}
+	a.lastOpenedURL = u
+	c.OpenURL(u)
+}
+
+func (a *App) stopMusicPlayback() {
+	if a.musicPlayer != nil {
+		a.musicPlayer.Stop(a.win)
+	}
+	a.playerPopoverOpen = false
+	a.playerSeekPos = 0
+	a.musicAudioSlot.seekPos = 0
+	a.recentMusicAudioSlot.seekPos = 0
+	a.favMusicAudioSlot.seekPos = 0
 }
 
 func parseOptionalPosInt(s string) int {

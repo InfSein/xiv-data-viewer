@@ -20,6 +20,7 @@ const (
 	RecordKindQuest       RecordKind = "quest"
 	RecordKindLeve        RecordKind = "leve"
 	RecordKindAchievement RecordKind = "achievement"
+	RecordKindDuty        RecordKind = "duty"
 	RecordKindBGM         RecordKind = "bgm"
 	RecordKindOrchestrion RecordKind = "orchestrion"
 )
@@ -52,10 +53,77 @@ type HistoryRecord struct {
 	Timestamp int64      `json:"timestamp"`
 }
 
-// UserRecords 存储持久化于应用数据目录的最近浏览与收藏列表。
+// RecordRef 标识单条持久化实体引用（类型 + ID）。
+type RecordRef struct {
+	Kind RecordKind `json:"kind"`
+	ID   int        `json:"id"`
+}
+
+// LastVisitedRecords 记录各页面上一次访问的项目，重启后点击菜单即可恢复浏览位置。
+type LastVisitedRecords struct {
+	ItemID          int        `json:"itemId,omitempty"`
+	QuestID         int        `json:"questId,omitempty"`
+	LeveID          int        `json:"leveId,omitempty"`
+	DutyID          int        `json:"dutyId,omitempty"`
+	AchievementPage int        `json:"achievementPage,omitempty"`
+	Music           *RecordRef `json:"music,omitempty"`
+	IconID          *int       `json:"iconId,omitempty"`      // 指针以区分未记录(nil)与有效图标 #0
+	IconGroupID     *int       `json:"iconGroupId,omitempty"` // -1 表示全部，>=0 表示千位分组
+	Recent          *RecordRef `json:"recent,omitempty"`
+	FavTab          string     `json:"favTab,omitempty"` // "item"|"quest"|"leve"|"achievement"|"duty"|"music"
+	FavItemID       int        `json:"favItemId,omitempty"`
+	FavQuestID      int        `json:"favQuestId,omitempty"`
+	FavLeveID       int        `json:"favLeveId,omitempty"`
+	FavDutyID       int        `json:"favDutyId,omitempty"`
+	FavAchPage      int        `json:"favAchPage,omitempty"`
+	FavMusic        *RecordRef `json:"favMusic,omitempty"`
+}
+
+// Clone 返回 LastVisitedRecords 的深拷贝，供异步落盘安全使用。
+func (lv LastVisitedRecords) Clone() LastVisitedRecords {
+	out := lv
+	if lv.Music != nil {
+		cp := *lv.Music
+		out.Music = &cp
+	}
+	if lv.IconID != nil {
+		v := *lv.IconID
+		out.IconID = &v
+	}
+	if lv.IconGroupID != nil {
+		v := *lv.IconGroupID
+		out.IconGroupID = &v
+	}
+	if lv.Recent != nil {
+		cp := *lv.Recent
+		out.Recent = &cp
+	}
+	if lv.FavMusic != nil {
+		cp := *lv.FavMusic
+		out.FavMusic = &cp
+	}
+	return out
+}
+
+// UserRecords 存储持久化于应用数据目录的最近浏览、收藏列表与各页面上次访问状态。
 type UserRecords struct {
-	Recent    []HistoryRecord `json:"recent,omitempty"`
-	Favorites []HistoryRecord `json:"favorites,omitempty"`
+	Recent      []HistoryRecord    `json:"recent,omitempty"`
+	Favorites   []HistoryRecord    `json:"favorites,omitempty"`
+	LastVisited LastVisitedRecords `json:"lastVisited,omitzero"`
+}
+
+// Clone 返回 UserRecords 的深拷贝，避免并发读写切片或指针。
+func (r UserRecords) Clone() UserRecords {
+	out := UserRecords{
+		LastVisited: r.LastVisited.Clone(),
+	}
+	if len(r.Recent) > 0 {
+		out.Recent = append([]HistoryRecord(nil), r.Recent...)
+	}
+	if len(r.Favorites) > 0 {
+		out.Favorites = append([]HistoryRecord(nil), r.Favorites...)
+	}
+	return out
 }
 
 // RecordsFilePath 返回指定应用数据目录下的历史与收藏文件路径。
@@ -64,7 +132,7 @@ func RecordsFilePath(dataDir string) string {
 }
 
 func isValidRecentKind(kind RecordKind) bool {
-	return kind == RecordKindItem || kind == RecordKindQuest || kind == RecordKindLeve || IsMusicRecordKind(kind)
+	return kind == RecordKindItem || kind == RecordKindQuest || kind == RecordKindLeve || kind == RecordKindDuty || IsMusicRecordKind(kind)
 }
 
 func isValidFavoriteKind(kind RecordKind) bool {
@@ -106,9 +174,73 @@ func maxCountOrLen(maxCount, n int) int {
 	return n
 }
 
+func isValidFavTab(tab string) bool {
+	switch tab {
+	case "item", "quest", "leve", "achievement", "duty", "music":
+		return true
+	default:
+		return false
+	}
+}
+
+func normalizeLastVisited(lv *LastVisitedRecords) {
+	if lv == nil {
+		return
+	}
+	if lv.ItemID <= 0 {
+		lv.ItemID = 0
+	}
+	if lv.QuestID <= 0 {
+		lv.QuestID = 0
+	}
+	if lv.LeveID <= 0 {
+		lv.LeveID = 0
+	}
+	if lv.DutyID <= 0 {
+		lv.DutyID = 0
+	}
+	if lv.AchievementPage <= 1 {
+		lv.AchievementPage = 0
+	}
+	if lv.Music != nil && (lv.Music.ID <= 0 || !IsMusicRecordKind(lv.Music.Kind)) {
+		lv.Music = nil
+	}
+	if lv.IconID != nil && *lv.IconID < 0 {
+		lv.IconID = nil
+	}
+	if lv.IconGroupID != nil && *lv.IconGroupID < -1 {
+		lv.IconGroupID = nil
+	}
+	if lv.Recent != nil && (lv.Recent.ID <= 0 || !isValidRecentKind(lv.Recent.Kind)) {
+		lv.Recent = nil
+	}
+	if !isValidFavTab(lv.FavTab) {
+		lv.FavTab = ""
+	}
+	if lv.FavItemID <= 0 {
+		lv.FavItemID = 0
+	}
+	if lv.FavQuestID <= 0 {
+		lv.FavQuestID = 0
+	}
+	if lv.FavLeveID <= 0 {
+		lv.FavLeveID = 0
+	}
+	if lv.FavDutyID <= 0 {
+		lv.FavDutyID = 0
+	}
+	if lv.FavAchPage <= 1 {
+		lv.FavAchPage = 0
+	}
+	if lv.FavMusic != nil && (lv.FavMusic.ID <= 0 || !IsMusicRecordKind(lv.FavMusic.Kind)) {
+		lv.FavMusic = nil
+	}
+}
+
 func normalizeUserRecords(r *UserRecords) {
 	r.Recent = normalizeRecordSlice(r.Recent, isValidRecentKind, MaxRecentRecords)
 	r.Favorites = normalizeRecordSlice(r.Favorites, isValidFavoriteKind, 0)
+	normalizeLastVisited(&r.LastVisited)
 }
 
 // LoadUserRecords 从应用数据目录读取最近浏览与收藏记录；文件不存在时返回空结构。

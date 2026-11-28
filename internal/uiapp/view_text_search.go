@@ -52,6 +52,7 @@ func (a *App) cancelTextSearchTasks() {
 	}
 	a.textSearchIdxBusy = false
 	a.textSearchBusy = false
+	a.textSearchProgLatest.Store(nil)
 	a.textSearchIdxSeq++
 	a.textSearchRunSeq++
 }
@@ -63,7 +64,29 @@ func (a *App) effectiveTextSearchLang() string {
 	return a.service.DefaultTextSearchLang()
 }
 
-// syncTextSearchOnLangChange 在切换应用语言并激活新 Service 时，复用已构建的全部语言全文索引并按新主语言刷新展示。
+// isTextIndexPending 返回全量文本检索索引是否仍在后台静默加载或尚未完成构建。
+func (a *App) isTextIndexPending() bool {
+	if a.textSearchIdxBusy {
+		return true
+	}
+	if a.service == nil || a.textSearchIdxErr != "" {
+		return false
+	}
+	if len(a.service.CoreTextSearchLangs()) == 0 {
+		return false
+	}
+	return !a.service.HasAllCoreTextSearchIndices()
+}
+
+func (a *App) currentTextSearchProgress() gamedata.TextIndexProgress {
+	if p := a.textSearchProgLatest.Load(); p != nil {
+		return *p
+	}
+	return a.textSearchIdxProg
+}
+
+// syncTextSearchOnLangChange 在启动进入主界面或切换应用语言并激活新 Service 时：
+// 优先复用已构建的全部语言全文索引；若尚未构建完成且处于带窗口的真实客户端环境，则与图标索引一致立即在后台静默预构建。
 func (a *App) syncTextSearchOnLangChange() {
 	if a.service == nil {
 		return
@@ -77,32 +100,16 @@ func (a *App) syncTextSearchOnLangChange() {
 	a.textSearchPage = 1
 	a.textSearchPageStr = "1"
 	clear(a.textSearchExpanded)
-	if a.tab == tabTextSearch {
-		a.ensureTextSearchReady()
-	}
-}
-
-// ensureTextSearchReady 确保当前客户端可用的全部核心语言（中/日/英）全文索引均已就绪；
-// 首次访问时在后台异步构建，避免阻塞 UI 线程，完成后输入任意语言均可直接命中。
-func (a *App) ensureTextSearchReady() {
-	if a.service == nil {
-		return
-	}
-	for code, idx := range a.textIndexCache {
-		if idx != nil {
-			a.service.SetTextSearchIndex(code, idx)
-		}
-	}
-	primaryLang := a.effectiveTextSearchLang()
 
 	if a.service.HasAllCoreTextSearchIndices() {
 		a.textSearchIdxBusy = false
 		a.textSearchIdxErr = ""
-		if strings.TrimSpace(a.textSearchQ) != "" {
-			a.runTextSearch(false)
+		a.textSearchProgLatest.Store(nil)
+		if a.tab == tabTextSearch {
+			a.ensureTextSearchReady()
 		} else {
 			a.textSearchRes = gamedata.TextSearchResponse{
-				LangCode:   primaryLang,
+				LangCode:   a.effectiveTextSearchLang(),
 				Page:       1,
 				PageSize:   max(1, a.textSearchPageSize),
 				TotalPages: 1,
@@ -112,8 +119,21 @@ func (a *App) ensureTextSearchReady() {
 		return
 	}
 
-	// 若正在后台构建跨语言索引，直接继续等待进度推送
-	if a.textSearchIdxBusy {
+	if a.tab == tabTextSearch {
+		a.ensureTextSearchReady()
+		return
+	}
+	// 与全量图标索引一致：启动进入主界面后立即在后台静默预构建全文索引，不阻塞首屏，且仅在有图形窗口及可用客户端时自动触发。
+	if a.win != nil && len(a.service.CoreTextSearchLangs()) > 0 {
+		a.startBackgroundTextIndexLoad()
+	}
+}
+
+// startBackgroundTextIndexLoad 在后台静默扫描并构建当前客户端全部核心语言（中/日/英）的全文检索索引。
+// 进度通过原子指针更新，不打扰其他页面的渲染；仅在构建完成时同步 UI 状态。
+func (a *App) startBackgroundTextIndexLoad() {
+	svc := a.service
+	if svc == nil || svc.HasAllCoreTextSearchIndices() || a.textSearchIdxBusy {
 		return
 	}
 
@@ -123,15 +143,17 @@ func (a *App) ensureTextSearchReady() {
 	}
 	a.textSearchIdxSeq++
 	seq := a.textSearchIdxSeq
-	svc := a.service
-	a.textSearchIdxBusy = true
-	a.textSearchIdxErr = ""
-	a.textSearchIdxProg = gamedata.TextIndexProgress{
+	primaryLang := a.effectiveTextSearchLang()
+	initProg := gamedata.TextIndexProgress{
 		LangCode:  primaryLang,
 		LangIndex: 1,
 		LangTotal: max(1, len(svc.CoreTextSearchLangs())),
 		Phase:     "scanning",
 	}
+	a.textSearchIdxBusy = true
+	a.textSearchIdxErr = ""
+	a.textSearchIdxProg = initProg
+	a.textSearchProgLatest.Store(&initProg)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	a.textSearchIdxCancel = cancel
@@ -143,6 +165,7 @@ func (a *App) ensureTextSearchReady() {
 		}
 		a.textSearchIdxCancel = nil
 		a.textSearchIdxBusy = false
+		a.textSearchProgLatest.Store(nil)
 		if err != nil {
 			if errors.Is(err, context.Canceled) {
 				return
@@ -165,7 +188,9 @@ func (a *App) ensureTextSearchReady() {
 	if a.win == nil {
 		builtMap, err := svc.BuildAllTextSearchIndices(ctx, func(p gamedata.TextIndexProgress) {
 			if a.textSearchIdxSeq == seq {
-				a.textSearchIdxProg = p
+				cp := p
+				a.textSearchIdxProg = cp
+				a.textSearchProgLatest.Store(&cp)
 			}
 		})
 		applyDone(builtMap, err)
@@ -175,22 +200,56 @@ func (a *App) ensureTextSearchReady() {
 	go func() {
 		builtMap, err := svc.BuildAllTextSearchIndices(ctx, func(p gamedata.TextIndexProgress) {
 			cp := p
-			a.win.Update(func() {
-				if a.textSearchIdxSeq == seq {
-					a.textSearchIdxProg = cp
-				}
-			})
+			a.textSearchProgLatest.Store(&cp)
 		})
-		a.win.Update(func() {
+		a.dispatchUI(func() {
 			applyDone(builtMap, err)
 		})
 	}()
 }
 
+// ensureTextSearchReady 确保当前客户端可用的全部核心语言（中/日/英）全文索引均已就绪；
+// 若后台静默加载尚未完成则继续等待并展示进度提示，若尚未启动则立即触发构建。
+func (a *App) ensureTextSearchReady() {
+	if a.service == nil {
+		return
+	}
+	for code, idx := range a.textIndexCache {
+		if idx != nil {
+			a.service.SetTextSearchIndex(code, idx)
+		}
+	}
+	primaryLang := a.effectiveTextSearchLang()
+
+	if a.service.HasAllCoreTextSearchIndices() {
+		a.textSearchIdxBusy = false
+		a.textSearchIdxErr = ""
+		a.textSearchProgLatest.Store(nil)
+		if strings.TrimSpace(a.textSearchQ) != "" {
+			a.runTextSearch(false)
+		} else {
+			a.textSearchRes = gamedata.TextSearchResponse{
+				LangCode:   primaryLang,
+				Page:       1,
+				PageSize:   max(1, a.textSearchPageSize),
+				TotalPages: 1,
+				IndexStats: a.service.CombinedTextIndexStats(),
+			}
+		}
+		return
+	}
+
+	// 若后台静默构建已在运行，直接继续复用其进度
+	if a.textSearchIdxBusy {
+		return
+	}
+	a.startBackgroundTextIndexLoad()
+}
+
 // runTextSearch 触发跨语言全量文本检索。pagingOnly=true 时命中内部翻页缓存可同帧瞬时返回，
 // 新关键词检索在有窗口时后台执行并自动取消陈旧查询，保障连续打字零掉帧。
 func (a *App) runTextSearch(pagingOnly bool) {
-	if a.service == nil {
+	if a.service == nil || a.textSearchIdxBusy {
 		return
 	}
 	stats := a.service.CombinedTextIndexStats()
@@ -311,6 +370,8 @@ func (a *App) inspectTextSearchHit(hit gamedata.TextSearchHit) {
 		a.inspectLeveFromOtherTab(hit.JumpID)
 	case "achievement":
 		a.inspectAchievementFromOtherTab(hit.JumpID, 0)
+	case "duty":
+		a.inspectDutyFromOtherTab(hit.JumpID)
 	case "bgm":
 		a.inspectBGMFromOtherTab(hit.JumpID)
 	case "orchestrion":
@@ -328,6 +389,8 @@ func (a *App) textSearchJumpTooltip(kind string) string {
 		return a.t("text_search.jump_leve")
 	case "achievement":
 		return a.t("text_search.jump_achievement")
+	case "duty":
+		return a.t("text_search.jump_duty")
 	case "bgm", "orchestrion":
 		return a.t("text_search.jump_music")
 	default:
@@ -337,8 +400,9 @@ func (a *App) textSearchJumpTooltip(kind string) string {
 
 func (a *App) renderTextSearchView(c *ui.Context) {
 	t := themeOf(c)
+	pending := a.isTextIndexPending()
 	var idxStats gamedata.TextIndexStats
-	if a.service != nil {
+	if a.service != nil && !pending {
 		idxStats = a.service.CombinedTextIndexStats()
 	}
 	parsed := gamedata.ParseTextSearchQuery(a.textSearchQ)
@@ -351,7 +415,9 @@ func (a *App) renderTextSearchView(c *ui.Context) {
 			ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(8).Children(func() {
 				ui.Row(c).Gap(10).AlignItems(ui.Baseline).Children(func() {
 					ui.Text(c, a.t("text_search.title")).FontSize(t.text.base).FontWeight(600).TextColor(t.foreground).SingleLine()
-					if idxStats.TotalTexts > 0 {
+					if pending {
+						ui.Text(c, a.t("text_search.loading_badge")).FontSize(t.text.xs).TextColor(t.muted).SingleLine()
+					} else if idxStats.TotalTexts > 0 {
 						numText(c, a.tf("text_search.summary_ready",
 							"texts", formatInt(idxStats.TotalTexts),
 							"sheets", formatInt(idxStats.TotalSheets),
@@ -426,7 +492,7 @@ func (a *App) renderTextSearchView(c *ui.Context) {
 					if a.textSearchBusy {
 						ui.Spinner(c).FontSize(iconSm).TextColor(t.primary)
 					}
-					if !parsed.Empty && idxStats.TotalTexts > 0 && !a.textSearchIdxBusy {
+					if !parsed.Empty && idxStats.TotalTexts > 0 && !pending {
 						msStr := formatElapsedMs(a.textSearchRes.ElapsedMs)
 						numText(c, a.tf("text_search.result_stats",
 							"count", formatInt(a.textSearchRes.Total),
@@ -469,7 +535,7 @@ func (a *App) renderTextSearchView(c *ui.Context) {
 
 		// 2. 主内容区：索引构建态 / 失败态 / 引导态 / 空结果 / 匹配列表
 		switch {
-		case a.textSearchIdxBusy:
+		case pending:
 			a.renderTextSearchIndexingState(c)
 		case a.textSearchIdxErr != "":
 			kitEmpty(c, icoAlertCircle, a.t("text_search.title"), a.textSearchIdxErr, func() {
@@ -491,7 +557,7 @@ func (a *App) renderTextSearchView(c *ui.Context) {
 			showActions := hasAnyHitJump(a.textSearchRes.Items)
 			a.renderTextSearchTableHeader(c, showCompare, showActions)
 			a.renderTextSearchRows(c, showCompare, showActions)
-			a.renderPaginationBar(
+			a.renderWidePaginationBar(
 				c,
 				"ts-pg",
 				a.textSearchRes.Page,
@@ -532,21 +598,22 @@ func (a *App) buildTextSearchSheetOptions() []selectOption[string] {
 
 func (a *App) renderTextSearchIndexingState(c *ui.Context) {
 	t := themeOf(c)
-	prog := a.textSearchIdxProg
+	prog := a.currentTextSearchProgress()
 	langFrac := 0.0
 	msg := ""
-	if prog.Phase == "indexing" {
+	switch {
+	case prog.Phase == "indexing":
 		langFrac = 0.88
 		msg = a.tf("text_search.indexing_build", "texts", formatInt(prog.IndexedTexts))
-	} else {
-		if prog.TotalSheets > 0 {
-			langFrac = float64(prog.DoneSheets) / float64(prog.TotalSheets) * 0.85
-		}
+	case prog.TotalSheets > 0:
+		langFrac = float64(prog.DoneSheets) / float64(prog.TotalSheets) * 0.85
 		msg = a.tf("text_search.indexing_scan",
 			"done", formatInt(prog.DoneSheets),
 			"total", formatInt(prog.TotalSheets),
 			"texts", formatInt(prog.IndexedTexts),
 		)
+	default:
+		msg = a.t("text_search.indexing_preparing")
 	}
 	pct := langFrac
 	if prog.LangTotal > 1 {

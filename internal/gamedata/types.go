@@ -55,6 +55,7 @@ type SystemStats struct {
 	TotalTitles            int
 	TotalQuests            int
 	TotalLeves             int
+	TotalDuties            int
 	TotalCollectables      int
 	TotalBGMs              int
 	TotalOrchestrions      int
@@ -80,6 +81,8 @@ type SystemStatus struct {
 	AchievementCategories []AchievementCategoryInfo
 	QuestSections         []QuestSectionInfo
 	LeveAssignmentTypes   []LeveAssignmentTypeInfo
+	DutyTypes             []DutyTypeInfo
+	DutyExpansions        []DutyExpansionInfo
 	MusicCategories       []MusicCategoryInfo
 	MusicExpansions       []MusicExpansionInfo
 	IconGroups            []IconGroupInfo
@@ -249,6 +252,7 @@ type LatestPatchAdditions struct {
 	Items           map[int]bool
 	Quests          map[int]bool
 	Leves           map[int]bool
+	Duties          map[int]bool
 	Achievements    map[int]bool
 	BGMs            map[int]bool
 	Orchestrions    map[int]bool
@@ -902,6 +906,7 @@ const (
 	GlobalHitQuest       GlobalSearchHitKind = "quest"
 	GlobalHitLeve        GlobalSearchHitKind = "leve"
 	GlobalHitAchievement GlobalSearchHitKind = "achievement"
+	GlobalHitDuty        GlobalSearchHitKind = "duty"
 	GlobalHitMusic       GlobalSearchHitKind = "music"
 )
 
@@ -1131,4 +1136,139 @@ type IconSearchQuery struct {
 type IconSearchResponse struct {
 	Items []IconEntry
 	Total int
+}
+
+// DutyTypeInfo 表示副本内容分类（ContentType）统计信息。
+type DutyTypeInfo struct {
+	ID     int
+	Name   string
+	IconID int
+	Count  int
+}
+
+// DutyExpansionInfo 表示副本按资料片（ExVersion）归集的统计信息。
+type DutyExpansionInfo struct {
+	ID    int
+	Name  string
+	Count int
+}
+
+// DutyCurrencyReward 表示副本通关或初见奖励的神典石等货币项。
+type DutyCurrencyReward struct {
+	ItemID   int
+	ItemName string
+	IconID   int
+	Amount   int
+	IsBonus  bool
+}
+
+// DutyBGMRef 表示副本关联的背景音乐或通关音乐引用。
+type DutyBGMRef struct {
+	BGMID    int
+	Title    string
+	SubTitle string
+	File     string
+	Role     string
+}
+
+// DutyLinkRef 表示关联任务或前置副本的可跳转引用。
+type DutyLinkRef struct {
+	ID     int
+	Name   string
+	IconID int
+}
+
+// DutyEntry 表示单个副本（ContentFinderCondition）的完整解析数据。
+type DutyEntry struct {
+	ID                     int
+	ShortCode              string
+	NameCn                 string
+	NameZh                 string
+	NameEn                 string
+	NameJa                 string
+	NameShort              string
+	Description            string
+	IconID                 int
+	ImageID                int
+	ContentTypeID          int
+	ContentTypeName        string
+	ContentTypeIconID      int
+	UICategoryID           int
+	UICategoryName         string
+	ContentLinkType        int
+	ContentID              int
+	ExpansionID            int
+	ExpansionName          string
+	SortKey                int
+	TerritoryID            int
+	PlaceName              string
+	RegionName             string
+	ZoneName               string
+	MapLocation            *MapLocationPoint
+	ClassJobLevelRequired  int
+	ClassJobLevelSync      int
+	ItemLevelRequired      int
+	ItemLevelSync          int
+	FixedItemLevelSync     bool
+	AcceptClassJobCategory string
+	PartyCount             int
+	MembersPerParty        int
+	TotalPlayers           int
+	TanksPerParty          int
+	HealersPerParty        int
+	MeleesPerParty         int
+	RangedPerParty         int
+	SeparatedDpsRoles      bool
+	RoleIndependent        bool
+	AllowAllianceReg       bool
+	AllowLimitedJobs       bool
+	TimeLimitMin           int
+	IsInDutyFinder         bool
+	HighEndDuty            bool
+	IsPvP                  bool
+	AllowUndersized        bool
+	AllowMinimumIL         bool
+	AllowExplorerMode      bool
+	AllowReplacement       bool
+	AllowPhoenixDown       bool
+	DutyRecorderAllowed    bool
+	HasDutySupport         bool
+	WeekRestriction        int
+	EchoStart              int
+	EchoDeath              int
+	Roulettes              []string
+	ClearExp               int
+	BossExpTotal           int
+	FinalBossExp           int
+	ClearGil               int
+	NewPlayerBonusExp      int
+	NewPlayerBonusGil      int
+	TomestoneRewards       []DutyCurrencyReward
+	BonusTomestoneRewards  []DutyCurrencyReward
+	UnlockQuests           []DutyLinkRef
+	RelatedQuests          []DutyLinkRef
+	PrerequisiteDuties     []DutyLinkRef
+	BGMs                   []DutyBGMRef
+}
+
+// DutySearchQuery 副本检索与筛选参数。
+type DutySearchQuery struct {
+	Q             string
+	Filter        string // all|dungeon|trial|raid|highend|duty_support|pvp
+	ContentTypeID int    // <= 0 表示全部分类
+	ExpansionID   int    // < 0 表示全部资料片
+	MinLevel      int
+	MaxLevel      int
+	NewOnly       bool
+	Page          int
+	PageSize      int
+}
+
+// DutySearchResponse 副本分页检索结果。
+type DutySearchResponse struct {
+	Items      []DutyEntry
+	Total      int
+	Page       int
+	PageSize   int
+	TotalPages int
 }

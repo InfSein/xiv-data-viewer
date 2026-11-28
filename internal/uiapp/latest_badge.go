@@ -66,6 +66,13 @@ func (a *App) latestAchievementCount() int {
 	return len(a.latestAdd.Achievements)
 }
 
+func (a *App) latestDutyCount() int {
+	if a.latestAdd == nil {
+		return 0
+	}
+	return len(a.latestAdd.Duties)
+}
+
 func (a *App) latestMusicCount() int {
 	if a.latestAdd == nil {
 		return 0
@@ -96,6 +103,10 @@ func (a *App) isNewAchievement(id int) bool {
 	return a.latestAdd != nil && a.latestAdd.Achievements[id]
 }
 
+func (a *App) isNewDuty(id int) bool {
+	return a.latestAdd != nil && a.latestAdd.Duties[id]
+}
+
 func (a *App) isNewMusic(kind string, id int) bool {
 	if a.latestAdd == nil {
 		return false
@@ -120,6 +131,8 @@ func (a *App) isNewGlobalHit(hit gamedata.GlobalSearchHit) bool {
 		return a.isNewLeve(hit.ID)
 	case gamedata.GlobalHitAchievement:
 		return a.isNewAchievement(hit.ID)
+	case gamedata.GlobalHitDuty:
+		return a.isNewDuty(hit.ID)
 	case gamedata.GlobalHitMusic:
 		return a.isNewMusic(hit.MusicKind, hit.ID)
 	default:

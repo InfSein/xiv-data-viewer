@@ -325,3 +325,98 @@ func TestVersionDiffTextPartitionUI(t *testing.T) {
 		t.Fatalf("最小视口下文本对比分区渲染异常: %v", ttMin.Texts())
 	}
 }
+
+func TestDeferredTextSearchIndexLoadingPromptUI(t *testing.T) {
+	// 构造一个带客户端句柄、但后台全文索引尚未构建完成的 Store（模拟启动后后台静默构建进行中的场景）
+	dummyReader := sqpack.NewGameReader(t.TempDir())
+	defer dummyReader.Close()
+	pendingStore := &gamedata.Store{
+		CNReader:       dummyReader,
+		PrimaryReader:  dummyReader,
+		HasCN:          true,
+		CNVersion:      "2026.11.01.0000.0000",
+		PrimaryVersion: "2026.11.01.0000.0000",
+		AppLang:        i18n.LangZH,
+		PrimaryLang:    sqpack.LangChineseSimplified,
+	}
+
+	app := newZHApp(t, t.TempDir())
+	defer app.Close()
+	svc := gamedata.NewService(pendingStore)
+	st := svc.GetSystemStatus()
+	app.service = svc
+	app.status = &st
+	app.mode = modeReady
+	app.tab = tabTextSearch
+	app.textSearchIdxBusy = true
+	app.textSearchIdxProg = gamedata.TextIndexProgress{
+		LangCode:  "chs",
+		LangIndex: 1,
+		LangTotal: 1,
+		Phase:     "scanning",
+	}
+
+	tt := ui.NewTester(app.View, 1366, 768)
+
+	// 1. 后台静默构建尚未完成时点进文本检索页：展示顶栏加载徽标与准备态加载提示，不误显示空引导或无结果
+	if !tt.HasText(app.t("text_search.loading_badge")) ||
+		!tt.HasText(app.t("text_search.indexing_title")) ||
+		!tt.HasText(app.t("text_search.indexing_preparing")) {
+		t.Fatalf("后台构建文本索引初期进入页面应展示加载提示，实际文本: %v", tt.Texts())
+	}
+	if tt.HasText(app.t("text_search.empty_prompt_title")) || tt.HasText(app.t("text_search.empty_no_result_title")) {
+		t.Fatalf("后台构建文本索引期间不应误显空引导或无结果提示: %v", tt.Texts())
+	}
+
+	// 2. 模拟后台原子进度更新，并提前输入关键词：页面实时刷新分片进度且仍停留在加载态，不误报无匹配
+	scanProg := gamedata.TextIndexProgress{
+		LangCode:     "chs",
+		LangIndex:    1,
+		LangTotal:    1,
+		Phase:        "scanning",
+		DoneSheets:   120,
+		TotalSheets:  400,
+		IndexedTexts: 35000,
+	}
+	app.textSearchProgLatest.Store(&scanProg)
+	app.textSearchQ = "光之战士"
+	app.runTextSearch(false)
+	tt.Frame()
+	if !tt.HasText("120 / 400") || !tt.HasText("35,000") {
+		t.Fatalf("文本索引原子扫描进度未实时显示: %v", tt.Texts())
+	}
+	if tt.HasText(app.t("text_search.empty_no_result_title")) {
+		t.Fatalf("后台构建期间提前输入关键词不应误报无结果")
+	}
+
+	// 3. 模拟后台构建失败：显示错误信息与重试按钮
+	app.textSearchIdxBusy = false
+	app.textSearchProgLatest.Store(nil)
+	app.textSearchIdxErr = app.tf("text_search.indexing_failed", "err", "disk busy")
+	tt.Frame()
+	if !tt.HasText(app.t("text_search.retry")) {
+		t.Fatalf("文本索引构建失败时应显示重试按钮，实际文本: %v", tt.Texts())
+	}
+
+	// 4. 模拟后台构建就绪：注入索引并触发刷新，自动切出加载态并呈现提前输入关键词的命中结果
+	built := gamedata.NewTextSearchIndexFromRecords("chs",
+		[]gamedata.TextIndexSheetInput{
+			{Name: "Item", IsLocalized: true, ColNames: []string{"Name"}},
+		},
+		[]gamedata.TextIndexRowInput{
+			{SheetIdx: 0, RowID: 1001, SubRowID: -1, ColIdx: 0, Text: "光之战士之剑"},
+		},
+		nil, nil,
+	)
+	app.textIndexCache["chs"] = built
+	svc.SetTextSearchIndex("chs", built)
+	app.textSearchIdxErr = ""
+	app.ensureTextSearchReady()
+	tt.Frame()
+	if tt.HasText(app.t("text_search.indexing_title")) || tt.HasText(app.t("text_search.loading_badge")) {
+		t.Fatalf("文本索引就绪后不应继续显示加载提示: %v", tt.Texts())
+	}
+	if !tt.HasText("光之战士之剑") {
+		t.Fatalf("文本索引就绪后应自动展示提前输入关键词的命中结果: %v", tt.Texts())
+	}
+}

@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+## [2.6.0] - 2026-11-28
+
+### Added
+- **Duties Browser & Version Diff**: Added a "Duties" page showing banners, level/item-level sync, party roles, rules, rewards, roulettes, unlock quests, and BGM, integrated with global search, Recent, Favorites, Version Diff, and new-patch badges.
+- **Global Control Bar**: Added a global control bar below the window controls with GitHub link, light/dark appearance toggle, language switcher, and a contextual mini music player that expands on hover for playback controls and track jump.
+
+### Changed
+- **Remember Last Visited State**: Reopening the app now restores the last viewed item or page across Items, Quests, Leves, Achievements, Duties, Music, Icons, Recent, and Favorites.
+- **Cleaner Pagination Controls**: Switched narrow side-list pagination buttons to compact icon-only buttons with tooltips, and wide views (Achievements, Version Diff, Text Search) to icon-and-label buttons.
+- **Background Text Indexing**: Full-text search indexing now runs silently in the background after startup, showing live progress if opened early and becoming ready automatically.
+- **Unified App Name**: Standardized the desktop application display name to `XIV Data Viewer`.
+
 ## [2.5.1] - 2026-11-27
 
 ### Added

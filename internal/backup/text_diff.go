@@ -472,6 +472,16 @@ func (s *Service) enrichTextDiffPageLocked(entries []DiffItemEntry, region, toID
 			if _, ok := s.store.AchievementByID[e.ID]; ok {
 				e.TextJumpKind, e.TextJumpID = "achievement", e.ID
 			}
+		case "contentfindercondition", "contentfinderconditiontransient":
+			if _, ok := s.store.DutyByID[e.ID]; ok {
+				e.TextJumpKind, e.TextJumpID = "duty", e.ID
+			}
+		case "instancecontent":
+			if cfcID := s.store.InstanceContentToCFC[e.ID]; cfcID > 0 {
+				if _, ok := s.store.DutyByID[cfcID]; ok {
+					e.TextJumpKind, e.TextJumpID = "duty", cfcID
+				}
+			}
 		case "bgm":
 			if _, ok := s.store.BGMByID[e.ID]; ok {
 				e.TextJumpKind, e.TextJumpID = "bgm", e.ID

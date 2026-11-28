@@ -262,21 +262,29 @@ func buildMusicData(in musicLoaderInput) musicIndices {
 				continue
 			}
 			if bid := in.instanceContents.Int(row, "BGM"); bid > 0 {
+				refID := cfcID
+				if refID <= 0 {
+					refID = iid
+				}
 				addUsage(bid, MusicUsage{
 					Kind:   "duty",
 					Role:   i18n.T(in.appLang, "gamedata.music.role_duty"),
 					Label:  name,
 					IconID: iconID,
-					RefID:  iid,
+					RefID:  refID,
 				})
 			}
 			if wbid := in.instanceContents.Int(row, "WinBGM"); wbid > 0 {
+				refID := cfcID
+				if refID <= 0 {
+					refID = iid
+				}
 				addUsage(wbid, MusicUsage{
 					Kind:   "duty",
 					Role:   i18n.T(in.appLang, "gamedata.music.role_duty_win"),
 					Label:  name,
 					IconID: iconID,
-					RefID:  iid,
+					RefID:  refID,
 				})
 			}
 		}
