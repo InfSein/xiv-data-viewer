@@ -284,6 +284,9 @@ func (a *App) renderCompanionDetailWithOpts(c *ui.Context, opts companionDetailP
 			ui.Column(c).FillWidth().AlignItems(ui.Center).Padding(20, 24, 32, 24).Children(func() {
 				ui.Column(c).FillWidth().MaxWidth(880).Gap(18).Children(func() {
 					a.renderCompanionHero(c, comp)
+					if spec := a.service.GetCompanionModelSpec(comp.ID); spec != nil {
+						a.renderModelPreviewSection(c, opts.keyPrefix+"-m3d", fmt.Sprintf("comp:%d", comp.ID), comp.NameCn, spec)
+					}
 					a.renderCompanionVerminionSection(c, comp)
 					a.renderCompanionSkillSection(c, comp)
 					a.renderCompanionLoreSection(c, comp)

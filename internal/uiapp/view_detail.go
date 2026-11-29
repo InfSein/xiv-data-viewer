@@ -141,6 +141,10 @@ func (a *App) renderItemDetailWithOpts(c *ui.Context, opts itemDetailPaneOpts) {
 
 					a.renderDetailHero(c, item, isHQ, hasAch)
 
+					if item.ModelSpec != nil {
+						a.renderModelPreviewSection(c, opts.keyPrefix+"-m3d", fmt.Sprintf("item:%d", item.ID), item.NameCn, item.ModelSpec)
+					}
+
 					if item.EquipmentStats != nil {
 						a.renderEquipmentStatsSection(c, item.EquipmentStats, isHQ)
 					}
@@ -153,7 +157,7 @@ func (a *App) renderItemDetailWithOpts(c *ui.Context, opts itemDetailPaneOpts) {
 						a.renderConsumableSection(c, item, isHQ)
 					}
 
-					if item.UnlocksMountID > 0 || item.UnlocksCompanionID > 0 || item.UnlocksTripleTriadCardID > 0 {
+					if item.UnlocksMountID > 0 || item.UnlocksCompanionID > 0 || item.UnlocksTripleTriadCardID > 0 || item.UnlocksOrchestrionID > 0 {
 						a.renderItemUnlocksSection(c, opts.keyPrefix, item)
 					}
 
@@ -275,6 +279,17 @@ func (a *App) renderItemUnlocksSection(c *ui.Context, keyPrefix string, item *ga
 					item.UnlocksTripleTriadCardIconID,
 					icoTripleTriad,
 					func() { a.inspectTripleTriadFromOtherTab(item.UnlocksTripleTriadCardID) },
+				)
+			}
+			if item.UnlocksOrchestrionID > 0 && item.UnlocksOrchestrionName != "" {
+				renderUnlockRow(
+					fmt.Sprintf("%s-unlock-orch-%d", keyPrefix, item.UnlocksOrchestrionID),
+					a.t("detail.unlock_orchestrion"),
+					item.UnlocksOrchestrionName,
+					item.UnlocksOrchestrionID,
+					0,
+					icoMusic,
+					func() { a.inspectMusicFromOtherTab(gamedata.MusicKindOrchestrion, item.UnlocksOrchestrionID) },
 				)
 			}
 		})

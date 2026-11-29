@@ -14,15 +14,33 @@ import (
 // ErrNoClientConfigured 表示用户尚未配置国服或国际服客户端路径。
 var ErrNoClientConfigured = errors.New("尚未配置国服或国际服 FF14 游戏客户端路径，请至少填写其中之一")
 
+// CharacterPresetConfig 持久化用户在装备 3D 试穿中配置的角色外观参数。
+type CharacterPresetConfig struct {
+	RaceID                int   `json:"raceId"`
+	TribeID               int   `json:"tribeId"`
+	Female                bool  `json:"female"`
+	FaceID                int   `json:"faceId"`
+	HairID                int   `json:"hairId"`
+	TailID                int   `json:"tailId"`
+	SkinColorIdx          int   `json:"skinColorIdx"`
+	HairColorIdx          int   `json:"hairColorIdx"`
+	HighlightsEnabled     bool  `json:"highlightsEnabled,omitempty"`
+	HighlightColorIdx     int   `json:"highlightColorIdx,omitempty"`
+	EyeColorIdx           int   `json:"eyeColorIdx"`
+	FacialFeatures        uint8 `json:"facialFeatures,omitempty"`
+	FacialFeatureColorIdx int   `json:"facialFeatureColorIdx,omitempty"`
+}
+
 // AppConfig 存储客户端持久化用户配置（保存在应用数据目录的 config.json）。
 type AppConfig struct {
-	CNPath              string `json:"cnPath"`
-	GlobalPath          string `json:"globalPath"`
-	ExportOutputDir     string `json:"exportOutputDir"`
-	IconExportOutputDir string `json:"iconExportOutputDir,omitempty"`
-	DiffExportOutputDir string `json:"diffExportOutputDir,omitempty"`
-	Theme               string `json:"theme,omitempty"`    // "system" | "light" | "dark"，空值默认跟随系统
-	Language            string `json:"language,omitempty"` // "zh" | "ja" | "en"，空值表示自动跟随系统语言
+	CNPath              string                 `json:"cnPath"`
+	GlobalPath          string                 `json:"globalPath"`
+	ExportOutputDir     string                 `json:"exportOutputDir"`
+	IconExportOutputDir string                 `json:"iconExportOutputDir,omitempty"`
+	DiffExportOutputDir string                 `json:"diffExportOutputDir,omitempty"`
+	Theme               string                 `json:"theme,omitempty"`    // "system" | "light" | "dark"，空值默认跟随系统
+	Language            string                 `json:"language,omitempty"` // "zh" | "ja" | "en"，空值表示自动跟随系统语言
+	CharacterPreset     *CharacterPresetConfig `json:"characterPreset,omitempty"`
 }
 
 // ClientInfo 表示经过只读校验后的单个服务器客户端目录信息。

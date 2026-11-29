@@ -222,6 +222,15 @@ type Store struct {
 	TripleTriadCardByItem map[int]int
 	TripleTriadCardTypes  []TripleTriadCardTypeInfo
 
+	// 3D 模型与试穿元数据索引（不计入版本对比）
+	ItemModelCols          ItemModelCols
+	EquipSlotMeta          map[int]EquipSlotMeta
+	ModelCharas            map[int]ModelCharaRecord
+	HousingFurnitureByItem map[int]int
+	HousingYardByItem      map[int]int
+	Stains                 []StainInfo
+	Races                  []RaceOption
+
 	// 音乐（游戏 BGM 与管弦乐琴）索引
 	Music              []MusicEntry
 	BGMs               []MusicEntry
@@ -229,6 +238,7 @@ type Store struct {
 	MusicByKey         map[string]MusicEntry
 	BGMByID            map[int]MusicEntry
 	OrchByID           map[int]MusicEntry
+	OrchByItemID       map[int]int
 	MusicCategoryList  []MusicCategoryInfo
 	MusicExpansionList []MusicExpansionInfo
 	EventSystemBGMs    map[string]int
@@ -331,6 +341,10 @@ type rawLangNoneSheets struct {
 	ttCardRarities               *sqpack.SchemaSheet
 	ttCardObtains                *sqpack.SchemaSheet
 	tripleTriads                 *sqpack.SchemaSheet
+	modelCharas                  *sqpack.SchemaSheet
+	housingFurnitures            *sqpack.SchemaSheet
+	housingYardObjects           *sqpack.SchemaSheet
+	itemModelCols                ItemModelCols
 }
 
 type rawPrimaryLangSheets struct {
@@ -436,6 +450,9 @@ type rawPrimaryLangSheets struct {
 	orchCategories             *sqpack.SchemaSheet
 	fates                      *sqpack.SchemaSheet
 	goldSaucerTexts            *sqpack.SchemaSheet
+	stains                     *sqpack.SchemaSheet
+	races                      *sqpack.SchemaSheet
+	tribes                     *sqpack.SchemaSheet
 }
 
 // StoreLoadOptions 控制 GameDataStore 的加载选项，支持多语言切换时复用只读档案句柄与语言无关表。
@@ -850,6 +867,9 @@ func loadGameDataStoreCore(in coreStoreLoadInput) (*Store, error) {
 		ttCards, ttCardsCn, ttCardsEn, ttCardsJa                    *sqpack.SchemaSheet
 		ttCardResidents, ttCardRarities, ttCardTypes, ttCardObtains *sqpack.SchemaSheet
 		tripleTriads, ttRules, addons                               *sqpack.SchemaSheet
+		modelCharas, housingFurnitures, housingYardObjects          *sqpack.SchemaSheet
+		stainsSheet, racesSheet, tribesSheet                        *sqpack.SchemaSheet
+		itemModelCols                                               = defaultItemModelCols()
 	)
 
 	var (
@@ -1012,6 +1032,10 @@ func loadGameDataStoreCore(in coreStoreLoadInput) (*Store, error) {
 		ttCardRarities = bn.ttCardRarities
 		ttCardObtains = bn.ttCardObtains
 		tripleTriads = bn.tripleTriads
+		modelCharas = bn.modelCharas
+		housingFurnitures = bn.housingFurnitures
+		housingYardObjects = bn.housingYardObjects
+		itemModelCols = bn.itemModelCols
 	} else {
 		loadSheet(primaryEXD, "EquipSlotCategory", sqpack.LangNone, nil, &rawEquipSlots)
 		loadSheet(primaryEXD, "ItemRepairResource", sqpack.LangNone, colsCol0, &rawRepairResources)
@@ -1085,6 +1109,12 @@ func loadGameDataStoreCore(in coreStoreLoadInput) (*Store, error) {
 			loadSchemaOptional(primaryEXD, "TripleTriadCardRarity", sqpack.LangNone, []string{"Stars"}, &ttCardRarities)
 			loadSchemaOptional(primaryEXD, "TripleTriadCardObtain", sqpack.LangNone, []string{"Icon", "Text"}, &ttCardObtains)
 			loadSchemaOptional(primaryEXD, "TripleTriad", sqpack.LangNone, tripleTriadNeededFields, &tripleTriads)
+			loadSchemaOptional(primaryEXD, "ModelChara", sqpack.LangNone, []string{"Type", "Model", "Base", "Variant"}, &modelCharas)
+			loadSchemaOptional(primaryEXD, "HousingFurniture", sqpack.LangNone, []string{"Item", "ModelKey"}, &housingFurnitures)
+			loadSchemaOptional(primaryEXD, "HousingYardObject", sqpack.LangNone, []string{"Item", "ModelKey"}, &housingYardObjects)
+			tasks = append(tasks, func() {
+				itemModelCols = resolveItemModelCols(primaryEXD, schemasFS)
+			})
 		}
 	}
 
@@ -1193,6 +1223,9 @@ func loadGameDataStoreCore(in coreStoreLoadInput) (*Store, error) {
 		orchCategories = bp.orchCategories
 		fates = bp.fates
 		goldSaucerTexts = bp.goldSaucerTexts
+		stainsSheet = bp.stains
+		racesSheet = bp.races
+		tribesSheet = bp.tribes
 	} else {
 		loadSheet(primaryEXD, "Item", primaryLang, nil, &itemsPrimary)
 		if cnEXD != nil && primaryLang != sqpack.LangChineseSimplified {
@@ -1341,6 +1374,9 @@ func loadGameDataStoreCore(in coreStoreLoadInput) (*Store, error) {
 			loadSchema(primaryEXD, "OrchestrionCategory", primaryLang, nil, &orchCategories)
 			loadSchema(primaryEXD, "Fate", primaryLang, []string{"Name", "Music", "Icon"}, &fates)
 			loadSchema(primaryEXD, "GoldSaucerTextData", primaryLang, []string{"Text"}, &goldSaucerTexts)
+			loadSchemaOptional(primaryEXD, "Stain", primaryLang, []string{"Name", "Color", "Shade", "SubOrder", "IsMetallic"}, &stainsSheet)
+			loadSchemaOptional(primaryEXD, "Race", primaryLang, []string{"Masculine", "Feminine"}, &racesSheet)
+			loadSchemaOptional(primaryEXD, "Tribe", primaryLang, []string{"Masculine", "Feminine"}, &tribesSheet)
 		}
 	}
 
@@ -2639,6 +2675,10 @@ func loadGameDataStoreCore(in coreStoreLoadInput) (*Store, error) {
 			ttCardRarities:               ttCardRarities,
 			ttCardObtains:                ttCardObtains,
 			tripleTriads:                 tripleTriads,
+			modelCharas:                  modelCharas,
+			housingFurnitures:            housingFurnitures,
+			housingYardObjects:           housingYardObjects,
+			itemModelCols:                itemModelCols,
 		}
 	}
 
@@ -2749,6 +2789,9 @@ func loadGameDataStoreCore(in coreStoreLoadInput) (*Store, error) {
 			orchCategories:             orchCategories,
 			fates:                      fates,
 			goldSaucerTexts:            goldSaucerTexts,
+			stains:                     stainsSheet,
+			races:                      racesSheet,
+			tribes:                     tribesSheet,
 		}
 	}
 
@@ -2857,6 +2900,13 @@ func loadGameDataStoreCore(in coreStoreLoadInput) (*Store, error) {
 		CompanionBehaviorList:          companionIdx.behaviorList,
 		TripleTriadCards:               tripleTriadIdx.cards,
 		TripleTriadCardByID:            tripleTriadIdx.cardByID,
+		ItemModelCols:                  itemModelCols,
+		EquipSlotMeta:                  buildEquipSlotMetaMap(rawEquipSlots),
+		ModelCharas:                    buildModelCharaMap(modelCharas),
+		HousingFurnitureByItem:         buildHousingModelKeyMap(housingFurnitures),
+		HousingYardByItem:              buildHousingModelKeyMap(housingYardObjects),
+		Stains:                         buildStainList(stainsSheet),
+		Races:                          buildRaceOptions(racesSheet, tribesSheet),
 		TripleTriadCardByItem:          tripleTriadIdx.cardByItem,
 		TripleTriadCardTypes:           tripleTriadIdx.typeList,
 		Music:                          musicIdx.music,
@@ -2865,6 +2915,7 @@ func loadGameDataStoreCore(in coreStoreLoadInput) (*Store, error) {
 		MusicByKey:                     musicIdx.musicByKey,
 		BGMByID:                        musicIdx.bgmByID,
 		OrchByID:                       musicIdx.orchByID,
+		OrchByItemID:                   musicIdx.orchByItem,
 		MusicCategoryList:              musicIdx.categories,
 		MusicExpansionList:             musicIdx.expansions,
 		EventSystemBGMs:                eventSystemBGMs,

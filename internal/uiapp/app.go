@@ -186,6 +186,7 @@ type App struct {
 	iconExporterSvc *exporter.IconService
 	diffExporterSvc *exporter.DiffService
 	bitmaps         *BitmapCache
+	modelViewer     *modelViewerState
 
 	// 系统与版本状态
 	status              *gamedata.SystemStatus
@@ -635,6 +636,7 @@ func NewApp(appVersion, dataDir string, schemasFS fs.FS) *App {
 		draftGlobalPath: cfg.GlobalPath,
 		pathDiagCache:   make(map[string]cachedPathDiag),
 		bitmaps:         NewBitmapCache(600),
+		modelViewer:     newModelViewerState(cfg.CharacterPreset),
 		showHQ:          true,
 		itemQuery: gamedata.ItemSearchQuery{
 			Filter:   "all",
@@ -1211,6 +1213,9 @@ func (a *App) Close() {
 	if a.musicPlayer != nil {
 		a.musicPlayer.Close()
 	}
+	if a.modelViewer != nil {
+		a.modelViewer.close()
+	}
 	a.resetLangCacheAndReaders()
 }
 
@@ -1360,6 +1365,7 @@ func (a *App) View(c *ui.Context) {
 
 	// 全局模态弹窗层（地图预览、CSV 导出、图标导出、图标大图预览、版本快照管理、版本对比导出、应用检查更新）
 	a.renderMapModal(c)
+	a.renderModelModal(c)
 	a.renderExportModal(c)
 	a.renderIconExportModal(c)
 	a.renderIconLightboxModal(c)
@@ -1562,6 +1568,9 @@ func (a *App) resetLangCacheAndReaders() {
 	}
 	if a.bitmaps != nil {
 		a.bitmaps.Clear()
+	}
+	if a.modelViewer != nil {
+		a.modelViewer.resetReader(nil)
 	}
 	if a.iconTileCache != nil {
 		a.iconTileCache.Clear()

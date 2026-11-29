@@ -13,6 +13,7 @@ var mountNeededFields = []string{
 	"Singular", "Icon", "RideBGM", "MountAction",
 	"Order", "UIPriority", "ExtraSeats",
 	"IsAirborne", "IsEmote", "IsImmobile", "HideHeadgear",
+	"ModelChara", "EquipHead", "EquipBody", "EquipLeg", "EquipFoot",
 }
 
 type mountLoaderInput struct {
@@ -208,6 +209,11 @@ func buildMountData(in mountLoaderInput) mountIndices {
 			ItemID:              itemID,
 			ItemName:            itemName,
 			ItemIconID:          itemIconID,
+			ModelCharaID:        in.mountsPrimary.Int(row, "ModelChara"),
+			EquipHead:           in.mountsPrimary.Int(row, "EquipHead"),
+			EquipBody:           in.mountsPrimary.Int(row, "EquipBody"),
+			EquipLeg:            in.mountsPrimary.Int(row, "EquipLeg"),
+			EquipFoot:           in.mountsPrimary.Int(row, "EquipFoot"),
 		}
 		out.mounts = append(out.mounts, entry)
 		out.mountByID[mountID] = entry

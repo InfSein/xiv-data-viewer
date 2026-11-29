@@ -60,6 +60,7 @@ type musicIndices struct {
 	musicByKey     map[string]MusicEntry
 	bgmByID        map[int]MusicEntry
 	orchByID       map[int]MusicEntry
+	orchByItem     map[int]int
 	categories     []MusicCategoryInfo
 	expansions     []MusicExpansionInfo
 	totalBGM       int
@@ -144,6 +145,7 @@ func buildMusicData(in musicLoaderInput) musicIndices {
 		musicByKey:     make(map[string]MusicEntry),
 		bgmByID:        make(map[int]MusicEntry),
 		orchByID:       make(map[int]MusicEntry),
+		orchByItem:     make(map[int]int),
 		bgmItemOrchMap: make(map[int]int),
 	}
 
@@ -592,6 +594,7 @@ func buildMusicData(in musicLoaderInput) musicIndices {
 	}
 
 	// 3. 构建管弦乐琴乐谱表与物品关联
+	itemToOrch := make(map[int]int)
 	if len(in.itemsPrimary) > 0 && in.schemasFS != nil {
 		itemCols := resolveSchemaColumnIndexes(in.primaryReader, in.schemasFS, "Item", "FilterGroup", "AdditionalData")
 		fgCol := itemCols["FilterGroup"]
@@ -600,6 +603,7 @@ func buildMusicData(in musicLoaderInput) musicIndices {
 			for itemID, row := range in.itemsPrimary {
 				if row.IntAt(fgCol) == 32 {
 					if orchID := row.IntAt(adCol); orchID > 0 {
+						itemToOrch[itemID] = orchID
 						if _, dup := out.bgmItemOrchMap[orchID]; !dup || itemID < out.bgmItemOrchMap[orchID] {
 							out.bgmItemOrchMap[orchID] = itemID
 						}
@@ -749,6 +753,13 @@ func buildMusicData(in musicLoaderInput) musicIndices {
 			out.orchestrions = append(out.orchestrions, entry)
 			out.orchByID[id] = entry
 			out.musicByKey[entry.Key] = entry
+		}
+	}
+
+	// 构建乐谱道具 ID -> 管弦乐琴 ID 的反向索引，仅保留有效乐曲条目
+	for itemID, orchID := range itemToOrch {
+		if _, ok := out.orchByID[orchID]; ok {
+			out.orchByItem[itemID] = orchID
 		}
 	}
 

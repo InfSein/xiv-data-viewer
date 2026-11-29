@@ -6,10 +6,22 @@ import (
 	"testing"
 
 	"github.com/InfSein/xiv-data-viewer/internal/config"
+	"github.com/InfSein/xiv-data-viewer/internal/sqpack"
 )
 
 func TestMusicServiceSearchAndLocate(t *testing.T) {
+	rollRow := make(sqpack.Row, 95)
+	rollRow[9] = "管弦乐琴乐谱：序曲"
+	rollRow[20] = 1
+
 	store := &Store{
+		ItemsPrimary: map[int]sqpack.Row{14284: rollRow},
+		ItemSummaries: []ItemSummary{
+			{ID: 14284, NameCn: "管弦乐琴乐谱：序曲", CategoryName: "管弦乐琴乐谱", ItemLevel: 1},
+		},
+		ItemSummaryByID: map[int]ItemSummary{
+			14284: {ID: 14284, NameCn: "管弦乐琴乐谱：序曲", CategoryName: "管弦乐琴乐谱", ItemLevel: 1},
+		},
 		BGMs: []MusicEntry{
 			{
 				Key:           musicKey(MusicKindBGM, 10),
@@ -91,6 +103,10 @@ func TestMusicServiceSearchAndLocate(t *testing.T) {
 	if len(hits.Hits) != 1 || hits.Hits[0].Kind != GlobalHitMusic || hits.Hits[0].ID != 10 {
 		t.Fatalf("全局检索应命中音乐条目: %+v", hits.Hits)
 	}
+	rollDetail := svc.GetItemDetail(14284)
+	if rollDetail == nil || rollDetail.UnlocksOrchestrionID != 100 || rollDetail.UnlocksOrchestrionName != "Prelude - Discoveries" {
+		t.Fatalf("乐谱道具详情应关联管弦乐琴 #100，实际: %+v", rollDetail)
+	}
 }
 
 func TestRealMusicLoaderAndAudio(t *testing.T) {
@@ -139,10 +155,14 @@ func TestRealMusicLoaderAndAudio(t *testing.T) {
 		t.Fatalf("未能在带用途 BGM 中验证可播放的 OggVorbis SCD 音频")
 	}
 
-	// 验证管弦乐琴条目关联乐谱物品
+	// 验证管弦乐琴条目与乐谱物品的双向关联
 	orch := svc.SearchMusic(MusicSearchQuery{Kind: MusicKindOrchestrion, ExpansionID: -1, WithUsageOnly: true, Page: 1, PageSize: 5})
 	if orch.Total == 0 || orch.Items[0].ItemID <= 0 || orch.Items[0].ItemName == "" {
 		t.Fatalf("管弦乐琴乐谱关联道具解析异常: %+v", orch.Items)
+	}
+	rollItem := svc.GetItemDetail(orch.Items[0].ItemID)
+	if rollItem == nil || rollItem.UnlocksOrchestrionID != orch.Items[0].ID || rollItem.UnlocksOrchestrionName == "" {
+		t.Fatalf("乐谱道具 #%d 反向关联管弦乐琴 #%d 异常: %+v", orch.Items[0].ItemID, orch.Items[0].ID, rollItem)
 	}
 
 	// 验证 ComputeBGMDigests 返回非空 MD5 与文件字节数

@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [2.8.0] - 2026-11-29
+
+### Added
+- **3D Model Preview & Character Try-On**: Added an interactive 3D model viewer to Item (for armor, accessories, weapons, housing items, and other modeled items), Mount, and Minion details with drag-to-orbit, pan, zoom, studio light/dark backdrop toggle, and expanded dialog view; armor and accessories also support Character Try-On, dual-channel dye previews, customizable appearance in the expanded preview dialog, and importing saved in-game character preset files (`.dat`) (weapons and shields display as standalone models).
+
+### Changed
+- **Two-Way Orchestrion Roll Links**: Orchestrion Roll items now show their unlocked Orchestrion track in Item Details, allowing one-click navigation to the matching track under Resources → Music.
+
 ## [2.7.0] - 2026-11-29
 
 ### Added

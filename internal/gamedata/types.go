@@ -914,6 +914,9 @@ type ItemDetail struct {
 	UnlocksTripleTriadCardID     int
 	UnlocksTripleTriadCardName   string
 	UnlocksTripleTriadCardIconID int
+	UnlocksOrchestrionID         int
+	UnlocksOrchestrionName       string
+	ModelSpec                    *ModelPreviewSpec
 }
 
 // GlobalSearchHitKind 标识全局搜索精准命中的所属模块。
@@ -1327,6 +1330,11 @@ type MountEntry struct {
 	ItemID              int
 	ItemName            string
 	ItemIconID          int
+	ModelCharaID        int
+	EquipHead           int
+	EquipBody           int
+	EquipLeg            int
+	EquipFoot           int
 }
 
 // MountSearchQuery 坐骑检索与筛选参数。
@@ -1398,6 +1406,8 @@ type CompanionEntry struct {
 	ItemID                   int
 	ItemName                 string
 	ItemIconID               int
+	ModelCharaID             int
+	Scale                    float32
 }
 
 // CompanionSearchQuery 宠物检索与筛选参数。

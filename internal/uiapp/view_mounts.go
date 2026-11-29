@@ -259,6 +259,9 @@ func (a *App) renderMountDetailWithOpts(c *ui.Context, opts mountDetailPaneOpts)
 			ui.Column(c).FillWidth().AlignItems(ui.Center).Padding(20, 24, 32, 24).Children(func() {
 				ui.Column(c).FillWidth().MaxWidth(880).Gap(18).Children(func() {
 					a.renderMountHero(c, m)
+					if spec := a.service.GetMountModelSpec(m.ID); spec != nil {
+						a.renderModelPreviewSection(c, opts.keyPrefix+"-m3d", fmt.Sprintf("mount:%d", m.ID), m.NameCn, spec)
+					}
 					a.renderMountSpecsSection(c, m)
 					a.renderMountLoreSection(c, m)
 					a.renderMountItemSection(c, opts.keyPrefix, m, onJumpItem)

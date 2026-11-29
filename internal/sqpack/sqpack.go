@@ -129,7 +129,7 @@ func parseIndexEntries(data []byte, useIndex2 bool) (map[uint64]indexEntry, erro
 		}
 		entries[hash] = indexEntry{
 			isSynonym:  (packed & 1) == 1,
-			dataFileID: (packed & 7) >> 1,
+			dataFileID: (packed >> 1) & 7,
 			offset:     uint64(packed&^0xF) * 8,
 		}
 	}
@@ -196,13 +196,15 @@ func (a *ArchiveReader) ReadFile(filePath string) ([]byte, error) {
 	if fi.fileType == fileTypeEmpty {
 		return nil, nil
 	}
-	if fi.rawFileSize == 0 {
+	if fi.fileType != fileTypeModel && fi.rawFileSize == 0 {
 		return nil, fmt.Errorf("文件 %s 长度为 0", filePath)
 	}
 
 	switch fi.fileType {
 	case fileTypeStandard:
 		return readStandardFile(f, int64(entry.offset), fi, fiBuf)
+	case fileTypeModel:
+		return readModelFile(f, int64(entry.offset), fi)
 	case fileTypeTexture:
 		return readTextureFile(f, int64(entry.offset), fi, fiBuf)
 	default:
@@ -583,6 +585,161 @@ func readTextureFile(f *os.File, fileOffset int64, fi fileInfo, fiBuf []byte) ([
 	if uint32(len(out)) != fi.rawFileSize {
 		return nil, fmt.Errorf("贴图解压大小不匹配: 期望 %d, 实际 %d", fi.rawFileSize, len(out))
 	}
+	return out, nil
+}
+
+// readModelFile 解析 SqPack Type=3 模型块并按标准 .mdl 文件布局重组为连续字节流。
+func readModelFile(f *os.File, fileOffset int64, fi fileInfo) ([]byte, error) {
+	// 偏移精确核对 (参照 Lumina ModelBlock):
+	// 0..20: Size(4), Type(4), RawFileSize(4), NumberOfBlocks(4), UsedNumberOfBlocks(4)
+	// 20..24: Version(4)
+	// 24..32: StackSize(4), RuntimeSize(4)
+	// 32..44: VertexBufferSize[3]
+	// 44..56: EdgeGeometryVertexBufferSize[3]
+	// 56..68: IndexBufferSize[3]
+	// 68..76: CompressedStackMemorySize(4), CompressedRuntimeMemorySize(4)
+	// 76..88: CompressedVertexBufferSize[3]
+	// 88..100: CompressedEdgeGeometryVertexBufferSize[3]
+	// 100..112: CompressedIndexBufferSize[3]
+	// 112..120: StackOffset(4), RuntimeOffset(4)
+	// 120..132: VertexBufferOffset[3]
+	// 132..144: EdgeGeometryVertexBufferOffset[3]
+	// 144..156: IndexBufferOffset[3]
+	// 156..178: 11 个 BlockIndex (uint16): Stack, Runtime, VB[3], EGeo[3], IB[3]
+	// 178..200: 11 个 BlockNum (uint16): Stack, Runtime, VB[3], EGeo[3], IB[3]
+	// 200..204: VertexDeclarationNum(2), MaterialNum(2)
+	// 204..208: NumLods(1), IndexBufferStreamingEnabled(1), EdgeGeometryEnabled(1), Padding(1)
+	const exactModelBlockSize = 208
+	if int(fi.size) < exactModelBlockSize {
+		return nil, fmt.Errorf("模型文件头过短: 期望至少 %d 字节, 实际 %d 字节", exactModelBlockSize, fi.size)
+	}
+	hdrBuf := make([]byte, fi.size)
+	if err := readAtFull(f, hdrBuf, fileOffset); err != nil {
+		return nil, fmt.Errorf("读取模型文件头失败: %w", err)
+	}
+
+	version := binary.LittleEndian.Uint32(hdrBuf[20:24])
+	stackOffset := binary.LittleEndian.Uint32(hdrBuf[112:116])
+	runtimeOffset := binary.LittleEndian.Uint32(hdrBuf[116:120])
+	var vertexOffsets [3]uint32
+	var indexOffsets [3]uint32
+	for i := 0; i < 3; i++ {
+		vertexOffsets[i] = binary.LittleEndian.Uint32(hdrBuf[120+i*4 : 124+i*4])
+		indexOffsets[i] = binary.LittleEndian.Uint32(hdrBuf[144+i*4 : 148+i*4])
+	}
+	stackBlockNum := int(binary.LittleEndian.Uint16(hdrBuf[178:180]))
+	runtimeBlockNum := int(binary.LittleEndian.Uint16(hdrBuf[180:182]))
+	var vbBlockNum, egeoBlockNum, ibBlockNum [3]int
+	totalBlocks := stackBlockNum + runtimeBlockNum
+	for i := 0; i < 3; i++ {
+		vbBlockNum[i] = int(binary.LittleEndian.Uint16(hdrBuf[182+i*2 : 184+i*2]))
+		egeoBlockNum[i] = int(binary.LittleEndian.Uint16(hdrBuf[188+i*2 : 190+i*2]))
+		ibBlockNum[i] = int(binary.LittleEndian.Uint16(hdrBuf[194+i*2 : 196+i*2]))
+		totalBlocks += vbBlockNum[i] + egeoBlockNum[i] + ibBlockNum[i]
+	}
+	vertexDeclNum := binary.LittleEndian.Uint16(hdrBuf[200:202])
+	materialNum := binary.LittleEndian.Uint16(hdrBuf[202:204])
+	numLods := hdrBuf[204]
+	indexStreaming := hdrBuf[205]
+	edgeGeom := hdrBuf[206]
+
+	if exactModelBlockSize+totalBlocks*2 > len(hdrBuf) {
+		return nil, fmt.Errorf("模型分块大小表越界: blocks=%d, hdrSize=%d", totalBlocks, len(hdrBuf))
+	}
+	compSizes := make([]uint16, totalBlocks)
+	for i := 0; i < totalBlocks; i++ {
+		off := exactModelBlockSize + i*2
+		compSizes[i] = binary.LittleEndian.Uint16(hdrBuf[off : off+2])
+	}
+
+	const mdlHeaderSize = 0x44
+	out := make([]byte, mdlHeaderSize, max(int(fi.rawFileSize), mdlHeaderSize))
+	baseOffset := fileOffset + int64(fi.size)
+	curBlock := 0
+
+	appendBlocks := func(startPos int64, count int) (int64, uint32, error) {
+		pos := startPos
+		var written uint32
+		for i := 0; i < count; i++ {
+			chunk, err := readDataChunk(f, pos)
+			if err != nil {
+				return 0, 0, err
+			}
+			out = append(out, chunk...)
+			written += uint32(len(chunk))
+			pos += int64(compSizes[curBlock])
+			curBlock++
+		}
+		return pos, written, nil
+	}
+
+	// Stack 区
+	_, stackSize, err := appendBlocks(baseOffset+int64(stackOffset), stackBlockNum)
+	if err != nil {
+		return nil, fmt.Errorf("解压模型 Stack 块失败: %w", err)
+	}
+	// Runtime 区
+	_, runtimeSize, err := appendBlocks(baseOffset+int64(runtimeOffset), runtimeBlockNum)
+	if err != nil {
+		return nil, fmt.Errorf("解压模型 Runtime 块失败: %w", err)
+	}
+
+	var vertexDataOffsets [3]uint32
+	var indexDataOffsets [3]uint32
+	var vertexBufferSizes [3]uint32
+	var indexBufferSizes [3]uint32
+
+	var streamPos int64
+	for i := 0; i < 3; i++ {
+		if vbBlockNum[i] > 0 {
+			curOff := uint32(len(out))
+			if i == 0 || curOff != vertexDataOffsets[i-1] {
+				vertexDataOffsets[i] = curOff
+			}
+			streamPos, vertexBufferSizes[i], err = appendBlocks(baseOffset+int64(vertexOffsets[i]), vbBlockNum[i])
+			if err != nil {
+				return nil, fmt.Errorf("解压模型 LOD%d 顶点块失败: %w", i, err)
+			}
+		}
+		if egeoBlockNum[i] > 0 {
+			streamPos, _, err = appendBlocks(streamPos, egeoBlockNum[i])
+			if err != nil {
+				return nil, fmt.Errorf("解压模型 LOD%d EdgeGeometry 块失败: %w", i, err)
+			}
+		}
+		if ibBlockNum[i] > 0 {
+			curOff := uint32(len(out))
+			if i == 0 || curOff != indexDataOffsets[i-1] {
+				indexDataOffsets[i] = curOff
+			}
+			// 若前面有顶点块则紧接 streamPos，否则按 indexOffsets[i] 定位
+			ibStart := streamPos
+			if vbBlockNum[i] == 0 && egeoBlockNum[i] == 0 {
+				ibStart = baseOffset + int64(indexOffsets[i])
+			}
+			streamPos, indexBufferSizes[i], err = appendBlocks(ibStart, ibBlockNum[i])
+			if err != nil {
+				return nil, fmt.Errorf("解压模型 LOD%d 索引块失败: %w", i, err)
+			}
+		}
+	}
+
+	// 回填开头的 0x44 字节标准 ModelFileHeader
+	binary.LittleEndian.PutUint32(out[0:4], version)
+	binary.LittleEndian.PutUint32(out[4:8], stackSize)
+	binary.LittleEndian.PutUint32(out[8:12], runtimeSize)
+	binary.LittleEndian.PutUint16(out[12:14], vertexDeclNum)
+	binary.LittleEndian.PutUint16(out[14:16], materialNum)
+	for i := 0; i < 3; i++ {
+		binary.LittleEndian.PutUint32(out[16+i*4:20+i*4], vertexDataOffsets[i])
+		binary.LittleEndian.PutUint32(out[28+i*4:32+i*4], indexDataOffsets[i])
+		binary.LittleEndian.PutUint32(out[40+i*4:44+i*4], vertexBufferSizes[i])
+		binary.LittleEndian.PutUint32(out[52+i*4:56+i*4], indexBufferSizes[i])
+	}
+	out[64] = numLods
+	out[65] = indexStreaming
+	out[66] = edgeGeom
+	out[67] = 0
 	return out, nil
 }
 

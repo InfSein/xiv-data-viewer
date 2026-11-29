@@ -117,6 +117,9 @@ func TestMusicSidebarNavigationGlobalSearchAndDiff(t *testing.T) {
 		OrchByID: map[int]gamedata.MusicEntry{
 			100: orch100,
 		},
+		OrchByItemID: map[int]int{
+			14284: 100,
+		},
 		MusicCategoryList: []gamedata.MusicCategoryInfo{
 			{ID: 1, Name: "野外场景", Count: 1},
 		},
@@ -191,6 +194,15 @@ func TestMusicSidebarNavigationGlobalSearchAndDiff(t *testing.T) {
 	}
 	if app.tab != tabWorkbench || app.selectedItemID != 14284 {
 		t.Fatalf("应跳转至乐谱道具 #14284 详情，实际 tab=%v itemID=%d", app.tab, app.selectedItemID)
+	}
+	if !tt.HasText(app.t("detail.unlocks_section")) || !tt.HasText(app.t("detail.unlock_orchestrion")) || !tt.HasText("序曲 - 发现") {
+		t.Fatalf("乐谱物品详情应展示使用解锁的管弦乐琴入口，实际文本: %v", tt.Texts())
+	}
+	if err := tt.Click("序曲 - 发现"); err != nil {
+		t.Fatalf("从乐谱物品详情跳转回管弦乐琴失败: %v", err)
+	}
+	if app.tab != tabMusic || app.selectedMusicKey != orch100.Key {
+		t.Fatalf("应跳转回音乐页管弦乐琴 #100，实际 tab=%v key=%q", app.tab, app.selectedMusicKey)
 	}
 
 	// 3. 验证全局搜索底部含「音乐」跳转入口，点击后直接进入音乐页搜索结果

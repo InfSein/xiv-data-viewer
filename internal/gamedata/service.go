@@ -593,6 +593,7 @@ func (s *Service) GetItemDetail(itemID int) *ItemDetail {
 	if isEquipment {
 		repClass = repairCJName
 	}
+	unlocksOrchID, unlocksOrchName := s.resolveItemOrchestrionUnlock(itemID)
 
 	return &ItemDetail{
 		ItemSummary:                summary,
@@ -644,7 +645,53 @@ func (s *Service) GetItemDetail(itemID int) *ItemDetail {
 			}
 			return card.IconID
 		}(),
+		UnlocksOrchestrionID:   unlocksOrchID,
+		UnlocksOrchestrionName: unlocksOrchName,
+		ModelSpec:              s.GetItemModelSpec(itemID),
 	}
+}
+
+func (s *Service) resolveItemOrchestrionUnlock(itemID int) (int, string) {
+	if s == nil || s.store == nil || itemID <= 0 {
+		return 0, ""
+	}
+	var (
+		orchID    int
+		orchEntry MusicEntry
+		found     bool
+	)
+	if len(s.store.OrchByItemID) > 0 {
+		orchID = s.store.OrchByItemID[itemID]
+		if orchID > 0 {
+			if m, ok := s.store.OrchByID[orchID]; ok {
+				orchEntry = m
+				found = true
+			} else if m := s.GetMusicDetail(MusicKindOrchestrion, orchID); m != nil {
+				orchEntry = *m
+				found = true
+			}
+		}
+	} else if len(s.store.Orchestrions) > 0 {
+		for _, m := range s.store.Orchestrions {
+			if m.ItemID == itemID {
+				orchID = m.ID
+				orchEntry = m
+				found = true
+				break
+			}
+		}
+	}
+	if !found || orchID <= 0 {
+		return 0, ""
+	}
+	name := strings.TrimSpace(orchEntry.Title)
+	if name == "" {
+		name = strings.TrimSpace(orchEntry.NameCn)
+	}
+	if name == "" {
+		name = strings.TrimSpace(orchEntry.FileStem)
+	}
+	return orchID, name
 }
 
 func (s *Service) extractEquipmentAttributes(itemID int, row sqpack.Row, repairCJName string) EquipmentAttributes {

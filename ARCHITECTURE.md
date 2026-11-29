@@ -9,7 +9,7 @@
 | `mygo.json` | MyGo 应用构建清单，定义软件名称、标识符、版本号、应用图标 (`resources/icon.png`) 及 Windows 安装包配置。 |
 | `package.json` | 零依赖 npm 快捷脚本入口，提供跨平台一键本地调试 (`npm run dev`)、Windows 构建 (`npm run build`)、静态检查与自动化测试 (`npm test`)。 |
 | `resources/icon.png` / `resources/embed.go` | 1024×1024 透明背景应用图标与 `//go:embed` 资源包；构建时由 MyGo 自动生成 Windows `.exe` 内嵌图标及 NSIS 安装包图标，同时供运行时窗口、任务栏与界面品牌徽标复用。 |
-| `internal/config/config.go` | 管理应用持久化配置（`config.json`），支持界面语言（`language`）、主题与国服/国际服路径只读校验及版本号读取。 |
+| `internal/config/config.go` | 管理应用持久化配置（`config.json`），支持界面语言（`language`）、主题、3D 角色试穿预设（`character_preset`）与国服/国际服路径只读校验及版本号读取。 |
 | `internal/config/records.go` / `playlists.go` | 管理持久化最近浏览记录（物品/任务/理符/副本/坐骑/宠物/幻卡/音乐，上限 500 条）、收藏名单（物品/任务/理符/成就/副本/坐骑/宠物/幻卡/音乐，区分 `bgm` 与 `orchestrion`）、自定义音乐播放列表（上限 5 个、支持列表与曲目排序及播放模式记忆）及各页面上次浏览状态 (`LastVisited`)，序列化存储于应用数据目录 `history.json`。 |
 | `internal/i18n/` | 内嵌中文/日语/英语 JSON 词条表与 `{key}` 占位符格式化，提供跨平台非阻塞系统语言自动探测、MyGo BCP 47 映射及副语言展示规则。 |
 | `internal/changelog/` | Keep a Changelog 格式 Markdown 结构化解析器，提取版本号、发布日期、中/英/日语义分类、加粗标题/正文、二级子条目及行内代码与链接。 |
@@ -19,6 +19,7 @@
 | `internal/sqpack/schema.go` | 基于 `schemas/*.yml`（`xivdev/EXDSchema`）将 EXH 原始列按 byte offset 升序动态对齐字段名，支持按需列裁剪读取 `SchemaSheet` / `SchemaSubrowSheet`。 |
 | `internal/sqpack/sestring.go` | 纯 Go FF14 SeString 字节码解析与纯文本格式化器（支持换行、软连字符、表引用展开、按目标语言格式化玩家称谓与占位符及私用区字形清理）。 |
 | `internal/sqpack/texture.go` / `bc7.go` | 纯 Go `.tex` 贴图解码器（支持 BGRA8、BGRA4444、BGRA5551、L8/A8、DXT1/3/5、BC4/5 及 BC7 模式 0..7）与有界图像缓存。 |
+| `internal/sqpack/model.go` / `material.go` / `imc.go` / `chara_meta.go` | 纯 Go 只读 3D 模型资源解析器：支持 SqPack Type 3 模型块解压、`.mdl`（v5 与 7.0 v6 变长骨骼表）网格/法线/切线提取、`.mtrl`（7.0 32 行与旧版 16 行 ColorTable）材质与 `.stm` 双通道染色模板、`.imc` 材质变体、`.pbd` 种族体型变形矩阵、`.eqdp`/`.eqp` 装备槽位可见性规则、`.cmp` 肤色/发色/瞳色调色板及 `.sgb` 房屋家具/庭具场景引用解析。 |
 | `internal/sqpack/scd.go` | 纯 Go 只读 `.scd` 音频容器解析器，支持 Ogg Vorbis 加密块（v2/v3 XOR）还原、`MARK` / Vorbis 标签循环点与采样率提取及未知编码兼容识别。 |
 | `internal/sqpack/cutscene.go` | 纯 Go 只读 `.cutb` 过场动画时间线音乐轨道 (`C070`) 提取与 `.luab` (Lua 5.1) 任务脚本过场/BGM 调用解析器。 |
 | `internal/sqpack/icon.go` | 纯 Go `060000` 图标索引与 `.dat` 资源存在性扫描、变体路径映射（含 `_hr1`/`hq`/`chs`/`en`/`ja`/`de`/`fr`）、区域采样缩略图缩放及 PNG 无损解码。 |
@@ -39,6 +40,9 @@
 | `internal/gamedata/collectables_loader.go` | 解析 `CollectablesShop` 收藏品交易、`SatisfactionNpc`/`SatisfactionSupply` 老主顾及 `HWDCrafterSupply` 苍天街供货三档价值与工票双向索引。 |
 | `internal/gamedata/music_loader.go` | 解析 `BGM`、`BGMSituation`、`BGMSwitch`、`BGMSystemDefine`、`WeddingBGM` 与 `Orchestrion*` 乐谱，联动区域、副本、坐骑、FATE/GATE、理符与乐谱物品，并提供并发 BGM 摘要计算。 |
 | `internal/gamedata/icon_loader.go` | 构建并合并国服/国际服有效图标总索引与每 1000 编号分组摘要（自动隐藏空分组并跳过空编号），关联物品/任务/成就/理符/副本/坐骑/宠物/幻卡反向引用。 |
+| `internal/gamedata/model_info.go` | 解析 `ModelChara`、`HousingFurniture`、`HousingYardObject`、`Stain`、`Race`、`Tribe` 等表，为装备、武器、家具、庭具、坐骑与宠物生成 `ModelPreviewSpec` 模型规格及染色/种族元数据（不计入版本对比）。 |
+| `internal/model3d/` | 纯 Go 3D 场景与角色试穿装配引擎（`types.go`、`loader.go`、`assembly.go`、`chara_dat.go`）：负责装备/武器/家具/庭具/坐骑/宠物网格与贴图加载、有界贴图缓存、种族模型回退与 `.pbd` 骨骼变形、`.eqp` 装备遮挡裁剪、面部特征 `atr_fv_*` 过滤、1/2 通道染色应用、角色外观（种族/部族/性别/脸型/发型/挑染/尾耳/肤发瞳色）试穿拼装及游戏原生外观预设文件（`FFXIV_CHARA_*.dat`）只读导入解析。 |
+| `internal/render3d/` | 纯 Go 零 cgo 双后端 PBR 3D 离屏渲染引擎（`camera.go`、`pbr_shader.hlsl`、`d3d11_windows.go`、`d3d11_other.go`、`software.go`）：Windows 默认经 Direct3D 11（8x MSAA + 16x 各向异性过滤 + 完整 GPU Mipmap + 显存网格/贴图缓存）硬件加速，其余平台或无硬件环境自动回退多核并行 CPU 软光栅，实现 7.0 PBR (`character.shpk`) 与旧版 Specular-Glossiness (`characterlegacy.shpk`) 分流、相机联动三点柔光箱布光、Karis Split-Sum EnvBRDF 与 Khronos PBR Neutral 色调映射。 |
 | `internal/gamedata/text_search.go` | 面向全量 EXD 文本的纯内存高性能检索引擎：采用无指针连续字节 Arena、独立 SoA 64 位字符位图、BMP 直寻址高频裁剪倒排索引、多核并行匹配与 64 位整数打包排序及翻页缓存，支持顺序模糊检索（如 `AD` 匹配 `ABCD`）与英文双引号连贯精确检索（如 `"AB"`）、范围/数据表筛选及实体详情反查。 |
 | `internal/gamedata/loader.go` | 并发加载全量核心游戏表与 Schema 对齐扩展表并构建内存正反向索引，支持从本地只读客户端与历史 `.xivsnap` 快照复用同一套解析引擎，支持按目标语言 (`zh`/`ja`/`en`) 动态切换主语言数据源，兼容**仅国服**、**仅国际服**与**双服联查**三种运行模式。 |
 | `internal/gamedata/service.go` | 核心查询业务层：跨模块名称包含检索与多模块均衡排序 (`SearchGlobal`)、分页定位、中/日/英三语联合搜索与筛选、装备/HQ/自动攻击/药效计算、递归配方树、3D→2D 地图坐标换算、任务/理符、成就、副本、坐骑、宠物、九宫幻卡与音乐试听查询。 |
@@ -53,6 +57,7 @@
 | `internal/uiapp/fonts.go` | 使用 `//go:embed` 内嵌 Google Sans (`Regular`/`Medium`/`Bold`) 字体文件并在应用初始化时通过 `ui.RegisterFont` 注册为默认西文与数字字体。 |
 | `internal/uiapp/tokens.go` | 参考 Godwit 客户端构建 Tailwind v4 OKLCH 中性浅色/深色主题体系、按界面语言切换的字体回退栈、浮起面板 (`kitPanel`)、卡片、侧栏项、分段滑块、拖拽分隔条及统一矢量图标库。 |
 | `internal/uiapp/icons.go` | 游戏图标与地图贴图的后台异步解码及 MyGo GPU `*ui.Bitmap` 有界缓存。 |
+| `internal/uiapp/model_viewer.go` | 交互式 3D 模型预览组件与放大弹窗：通过独立后台渲染工作协程与 `ui.Bitmap.Update` 零拷贝刷新，支持拖拽旋转、平移、滚轮/双指缩放、双击复位、影棚明暗切换、双通道染色试色，点击「配置角色」直接复用放大预览弹窗进行角色外观配置与游戏 `.dat` 预设导入，内嵌复用于物品、坐骑与宠物详情页。 |
 | `internal/uiapp/app.go` | 客户端顶层状态机，协调首次启动系统语言探测、语言切换与数据源热重载、`modeSetup` 引导、异步加载 (`modeLoading`)、主题持久化、GitHub Release 启动静默/主动更新流程与主工作台 (`modeReady`)。 |
 | `internal/uiapp/view_setup.go` | 单画布聚焦式首次引导选目录页（含欢迎页三语实时切换、区服模式切换、拖拽路径识别与纠错）、三阶段实时加载进度页及居中「设置」中心（含语言切换、主题、路径配置与导出入口）。 |
 | `internal/uiapp/view_workbench.go` | 双层顶栏（第一行融合可拖拽标题栏含品牌菜单、折叠侧栏与全局跨模块名称检索浮层；第二行靠右全局控制栏含悬停展开详情面板的条件迷你音乐播放器并接入列表播放切歌与模式切换、浅色/深色主题一键切换、「文A」精简语言切换与项目 GitHub 入口）、左侧导航（【数据】物品/任务/理符/成就/副本/坐骑/宠物/幻卡、【资源】音乐/图标、【历史】最近/收藏、【工具】版本对比/文本检索/列表播放、更新日志、【设置】及左下角更新就绪重启提醒）及带页内搜索栏的物品双浮起面板。 |
@@ -89,8 +94,10 @@
 [internal/i18n]   ──────────(三语内嵌词条、系统语言探测、副语言展示规则)
         │
         ├──► [internal/config]   (路径校验、config.json 持久化 language/theme、history.json 持久化最近与收藏、ffxivgame.ver)
-        ├──► [internal/sqpack]   (Archive/GameReader, EXH/EXD/EXL, Schema 对齐, SeString, .tex 解码)
-        ├──► [internal/gamedata] (按语言切换主数据、保留三语检索、eorzea_time、各类解析器)
+        ├──► [internal/sqpack]   (Archive/GameReader, EXH/EXD/EXL, Schema 对齐, SeString, .tex 解码, .mdl/.mtrl/.imc/.pbd/.eqp/.cmp/.sgb)
+        ├──► [internal/gamedata] (按语言切换主数据、保留三语检索、eorzea_time、各类解析器与 3D 模型规格索引)
+        ├──► [internal/model3d]  (装备/武器/家具/坐骑/宠物 3D 场景装配、双通道染色与角色试穿变形)
+        ├──► [internal/render3d] (零 cgo Direct3D 11 4x MSAA 硬件 PBR 渲染 + 跨平台多核软件光栅回退)
         ├──► [internal/backup]   (按语言隔离 backups/ 快照备份与本地化版本 Diff)
         └──► [internal/exporter] (内嵌 schemas/*.yml 对齐、本地解包与 Zip 导出)
                     │
@@ -114,6 +121,7 @@
   ├──► view_text_search.go  (全量 EXD 文本模糊/精确检索工作台、多语言对照列、命中高亮、分页与实体直跳)
   ├──► view_playlists.go    (自定义音乐播放列表管理、曲目排序、列表循环/随机/单曲循环与右上角迷你播放器联动)
   ├──► view_changelog.go    (三语结构化更新日志展示)
+  ├──► model_viewer.go      (物品/坐骑/宠物交互式 3D 模型预览、双通道染色与角色试穿配置弹窗)
   └──► view_modals.go       (原生贴图地图预览 + CSV 导出弹窗)
                     │
                     ▼
@@ -151,3 +159,6 @@
    - 彻底废弃本地自建 JSON 快照、合成历史基线及本地全量 `icon_blobs.dat`/`text-snapshot-*.bin` 写入，改为统一从独立快照仓库 `InfSein/xiv-data-snapshots`（`catalog.json` 按统一版本聚合 `versions[]` + 单版本 GitHub Release `v<patch>`）按需下载独立完整的 `.xivsnap` 版本快照（4 MiB 分块固实 zstd 压缩）。
    - 每个 `.xivsnap` 封存目标区服全量 7,900+ 张 EXD 原始表（国际服合入 `ja`+`en` 双语并剔除 `de`/`fr`）、配套版本 `EXDSchema` YAML、轻量 BGM 音频指纹清单、全量图标指纹清单以及相比上一版本发生变更或移除的旧图标缩略图；未来主程序新增任何数据解析模块，历史快照均自动具备完整字段级回溯对比能力。
    - 用户下载快照时仅面向统一版本号（如 `7.58`、`7.55`），客户端根据已配置的国服/国际服路径自动拉取对应子包（双服模式一次下载自动补齐两服）；同时配置双服时版本对比顶部同时识别国服与国际服当前版本并提供一键切换，底层严格执行国服对国服、国际服对国际服的同服对比。
+10. **纯 Go 零 cgo 3D 模型解析、角色试穿与双后端 PBR 渲染管线**：
+    - 保持项目零 cgo / 无 WebView2 依赖与严格只读客户端的原则：`internal/sqpack` 直接解包 SqPack Type 3 模型块及 `.mdl`/`.mtrl`/`.stm`/`.imc`/`.pbd`/`.eqdp`/`.eqp`/`.cmp`/`.sgb` 二进制资源；`internal/model3d` 仅在用户查看具体条目时按需装配网格并缓存贴图，且因 3D 模型资产体积庞大，明确不纳入 `.xivsnap` 版本快照与版本对比。
+    - `internal/render3d` 在 Windows 上通过 `golang.org/x/sys/windows` COM vtable 直接驱动 Direct3D 11（8x MSAA、16x 各向异性过滤与完整 GPU Mipmap 链、按视口实际尺寸 2x 超采样渲染、内置 PBR HLSL 着色器区分 7.0 `character.shpk` 与旧版 `characterlegacy.shpk` 材质通道、相机联动三点柔光箱布光、Karis Split-Sum EnvBRDF 与 Khronos PBR Neutral 色调映射），在非 Windows 或无 GPU 硬件环境无缝回退至多核并行 CPU 软光栅渲染器；UI 层通过单渲染工作协程合并拖拽事件并以 `ui.Bitmap.Update` 原地复用纹理，保证视口交互顺滑不阻塞主线程。

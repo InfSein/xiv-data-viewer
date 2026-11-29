@@ -168,6 +168,35 @@ type SubRow struct {
 	Data     Row
 }
 
+// Uint64At 安全读取行中指定列为 uint64（适用于 Item.ModelMain 等 64 位模型编码字段）。
+func (r Row) Uint64At(idx int) uint64 {
+	if idx < 0 || idx >= len(r) || r[idx] == nil {
+		return 0
+	}
+	switch v := r[idx].(type) {
+	case uint64:
+		return v
+	case int64:
+		return uint64(v)
+	case uint32:
+		return uint64(v)
+	case int32:
+		return uint64(v)
+	case uint16:
+		return uint64(v)
+	case int16:
+		return uint64(v)
+	case uint8:
+		return uint64(v)
+	case int8:
+		return uint64(v)
+	case int:
+		return uint64(v)
+	default:
+		return 0
+	}
+}
+
 // IntAt 安全读取行中指定列为 int。
 func (r Row) IntAt(idx int) int {
 	if idx < 0 || idx >= len(r) || r[idx] == nil {

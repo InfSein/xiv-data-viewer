@@ -11,6 +11,7 @@ import (
 var companionNeededFields = []string{
 	"Singular", "Icon", "Order", "HP", "SkillAngle",
 	"Behavior", "Cost", "SkillCost", "MinionRace", "Battle",
+	"Model", "Scale",
 }
 
 var companionTransientNeededFields = []string{
@@ -195,6 +196,8 @@ func buildCompanionData(in companionLoaderInput) companionIndices {
 			ItemID:                   itemID,
 			ItemName:                 itemName,
 			ItemIconID:               itemIconID,
+			ModelCharaID:             in.companionsPrimary.Int(row, "Model"),
+			Scale:                    float32(in.companionsPrimary.Int(row, "Scale")) / 100.0,
 		}
 		out.companions = append(out.companions, entry)
 		out.companionByID[compID] = entry
