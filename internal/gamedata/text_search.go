@@ -3401,6 +3401,18 @@ func (s *Service) resolveTextJumpTarget(sheetLower string, rowID int) (string, i
 				return "duty", cfcID
 			}
 		}
+	case "mount", "mounttransient":
+		if _, ok := s.store.MountByID[rowID]; ok {
+			return "mount", rowID
+		}
+	case "companion", "companiontransient":
+		if _, ok := s.store.CompanionByID[rowID]; ok {
+			return "companion", rowID
+		}
+	case "tripletriadcard":
+		if _, ok := s.store.TripleTriadCardByID[rowID]; ok {
+			return "tripletriad", rowID
+		}
 	case "bgm":
 		if _, ok := s.store.BGMByID[rowID]; ok {
 			return "bgm", rowID

@@ -73,6 +73,27 @@ func (a *App) latestDutyCount() int {
 	return len(a.latestAdd.Duties)
 }
 
+func (a *App) latestMountCount() int {
+	if a.latestAdd == nil {
+		return 0
+	}
+	return len(a.latestAdd.Mounts)
+}
+
+func (a *App) latestCompanionCount() int {
+	if a.latestAdd == nil {
+		return 0
+	}
+	return len(a.latestAdd.Companions)
+}
+
+func (a *App) latestTripleTriadCount() int {
+	if a.latestAdd == nil {
+		return 0
+	}
+	return len(a.latestAdd.TripleTriadCards)
+}
+
 func (a *App) latestMusicCount() int {
 	if a.latestAdd == nil {
 		return 0
@@ -107,6 +128,18 @@ func (a *App) isNewDuty(id int) bool {
 	return a.latestAdd != nil && a.latestAdd.Duties[id]
 }
 
+func (a *App) isNewMount(id int) bool {
+	return a.latestAdd != nil && a.latestAdd.Mounts[id]
+}
+
+func (a *App) isNewCompanion(id int) bool {
+	return a.latestAdd != nil && a.latestAdd.Companions[id]
+}
+
+func (a *App) isNewTripleTriadCard(id int) bool {
+	return a.latestAdd != nil && a.latestAdd.TripleTriadCards[id]
+}
+
 func (a *App) isNewMusic(kind string, id int) bool {
 	if a.latestAdd == nil {
 		return false
@@ -133,6 +166,12 @@ func (a *App) isNewGlobalHit(hit gamedata.GlobalSearchHit) bool {
 		return a.isNewAchievement(hit.ID)
 	case gamedata.GlobalHitDuty:
 		return a.isNewDuty(hit.ID)
+	case gamedata.GlobalHitMount:
+		return a.isNewMount(hit.ID)
+	case gamedata.GlobalHitCompanion:
+		return a.isNewCompanion(hit.ID)
+	case gamedata.GlobalHitTripleTriadCard:
+		return a.isNewTripleTriadCard(hit.ID)
 	case gamedata.GlobalHitMusic:
 		return a.isNewMusic(hit.MusicKind, hit.ID)
 	default:

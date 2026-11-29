@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [2.7.0] - 2026-11-29
+
+### Added
+- **Mounts, Minions & Triple Triad Cards**: Added "Mounts", "Minions", and "Triple Triad" under the Data menu, featuring mount lore/seats/actions/ride BGM, minion lore and Lord of Verminion stats/skills, and Triple Triad card stats/sources/NPC opponents, fully integrated with global search, item unlock links, Recent, Favorites, Version Diff, and new-patch badges.
+
 ## [2.6.1] - 2026-11-28
 
 ### Added

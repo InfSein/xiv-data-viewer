@@ -16,13 +16,16 @@ const MaxRecentRecords = 500
 type RecordKind string
 
 const (
-	RecordKindItem        RecordKind = "item"
-	RecordKindQuest       RecordKind = "quest"
-	RecordKindLeve        RecordKind = "leve"
-	RecordKindAchievement RecordKind = "achievement"
-	RecordKindDuty        RecordKind = "duty"
-	RecordKindBGM         RecordKind = "bgm"
-	RecordKindOrchestrion RecordKind = "orchestrion"
+	RecordKindItem            RecordKind = "item"
+	RecordKindQuest           RecordKind = "quest"
+	RecordKindLeve            RecordKind = "leve"
+	RecordKindAchievement     RecordKind = "achievement"
+	RecordKindDuty            RecordKind = "duty"
+	RecordKindMount           RecordKind = "mount"
+	RecordKindCompanion       RecordKind = "companion"
+	RecordKindTripleTriadCard RecordKind = "tripletriad"
+	RecordKindBGM             RecordKind = "bgm"
+	RecordKindOrchestrion     RecordKind = "orchestrion"
 )
 
 // IsMusicRecordKind 返回记录类型是否属于音乐（原生 BGM 或管弦乐琴）。
@@ -61,23 +64,29 @@ type RecordRef struct {
 
 // LastVisitedRecords 记录各页面上一次访问的项目，重启后点击菜单即可恢复浏览位置。
 type LastVisitedRecords struct {
-	ItemID          int        `json:"itemId,omitempty"`
-	QuestID         int        `json:"questId,omitempty"`
-	LeveID          int        `json:"leveId,omitempty"`
-	DutyID          int        `json:"dutyId,omitempty"`
-	AchievementPage int        `json:"achievementPage,omitempty"`
-	Music           *RecordRef `json:"music,omitempty"`
-	IconID          *int       `json:"iconId,omitempty"`      // 指针以区分未记录(nil)与有效图标 #0
-	IconGroupID     *int       `json:"iconGroupId,omitempty"` // -1 表示全部，>=0 表示千位分组
-	Recent          *RecordRef `json:"recent,omitempty"`
-	FavTab          string     `json:"favTab,omitempty"` // "item"|"quest"|"leve"|"achievement"|"duty"|"music"
-	FavItemID       int        `json:"favItemId,omitempty"`
-	FavQuestID      int        `json:"favQuestId,omitempty"`
-	FavLeveID       int        `json:"favLeveId,omitempty"`
-	FavDutyID       int        `json:"favDutyId,omitempty"`
-	FavAchPage      int        `json:"favAchPage,omitempty"`
-	FavMusic        *RecordRef `json:"favMusic,omitempty"`
-	PlaylistID      string     `json:"playlistId,omitempty"`
+	ItemID               int        `json:"itemId,omitempty"`
+	QuestID              int        `json:"questId,omitempty"`
+	LeveID               int        `json:"leveId,omitempty"`
+	DutyID               int        `json:"dutyId,omitempty"`
+	MountID              int        `json:"mountId,omitempty"`
+	CompanionID          int        `json:"companionId,omitempty"`
+	TripleTriadCardID    int        `json:"tripleTriadCardId,omitempty"`
+	AchievementPage      int        `json:"achievementPage,omitempty"`
+	Music                *RecordRef `json:"music,omitempty"`
+	IconID               *int       `json:"iconId,omitempty"`      // 指针以区分未记录(nil)与有效图标 #0
+	IconGroupID          *int       `json:"iconGroupId,omitempty"` // -1 表示全部，>=0 表示千位分组
+	Recent               *RecordRef `json:"recent,omitempty"`
+	FavTab               string     `json:"favTab,omitempty"` // "item"|"quest"|"leve"|"achievement"|"duty"|"mount"|"companion"|"tripletriad"|"music"
+	FavItemID            int        `json:"favItemId,omitempty"`
+	FavQuestID           int        `json:"favQuestId,omitempty"`
+	FavLeveID            int        `json:"favLeveId,omitempty"`
+	FavDutyID            int        `json:"favDutyId,omitempty"`
+	FavMountID           int        `json:"favMountId,omitempty"`
+	FavCompanionID       int        `json:"favCompanionId,omitempty"`
+	FavTripleTriadCardID int        `json:"favTripleTriadCardId,omitempty"`
+	FavAchPage           int        `json:"favAchPage,omitempty"`
+	FavMusic             *RecordRef `json:"favMusic,omitempty"`
+	PlaylistID           string     `json:"playlistId,omitempty"`
 }
 
 // Clone 返回 LastVisitedRecords 的深拷贝，供异步落盘安全使用。
@@ -142,7 +151,9 @@ func RecordsFilePath(dataDir string) string {
 }
 
 func isValidRecentKind(kind RecordKind) bool {
-	return kind == RecordKindItem || kind == RecordKindQuest || kind == RecordKindLeve || kind == RecordKindDuty || IsMusicRecordKind(kind)
+	return kind == RecordKindItem || kind == RecordKindQuest || kind == RecordKindLeve ||
+		kind == RecordKindDuty || kind == RecordKindMount || kind == RecordKindCompanion ||
+		kind == RecordKindTripleTriadCard || IsMusicRecordKind(kind)
 }
 
 func isValidFavoriteKind(kind RecordKind) bool {
@@ -186,7 +197,7 @@ func maxCountOrLen(maxCount, n int) int {
 
 func isValidFavTab(tab string) bool {
 	switch tab {
-	case "item", "quest", "leve", "achievement", "duty", "music":
+	case "item", "quest", "leve", "achievement", "duty", "mount", "companion", "tripletriad", "music":
 		return true
 	default:
 		return false
@@ -208,6 +219,15 @@ func normalizeLastVisited(lv *LastVisitedRecords) {
 	}
 	if lv.DutyID <= 0 {
 		lv.DutyID = 0
+	}
+	if lv.MountID <= 0 {
+		lv.MountID = 0
+	}
+	if lv.CompanionID <= 0 {
+		lv.CompanionID = 0
+	}
+	if lv.TripleTriadCardID <= 0 {
+		lv.TripleTriadCardID = 0
 	}
 	if lv.AchievementPage <= 1 {
 		lv.AchievementPage = 0
@@ -238,6 +258,15 @@ func normalizeLastVisited(lv *LastVisitedRecords) {
 	}
 	if lv.FavDutyID <= 0 {
 		lv.FavDutyID = 0
+	}
+	if lv.FavMountID <= 0 {
+		lv.FavMountID = 0
+	}
+	if lv.FavCompanionID <= 0 {
+		lv.FavCompanionID = 0
+	}
+	if lv.FavTripleTriadCardID <= 0 {
+		lv.FavTripleTriadCardID = 0
 	}
 	if lv.FavAchPage <= 1 {
 		lv.FavAchPage = 0

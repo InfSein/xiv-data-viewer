@@ -10,7 +10,7 @@
 | `package.json` | 零依赖 npm 快捷脚本入口，提供跨平台一键本地调试 (`npm run dev`)、Windows 构建 (`npm run build`)、静态检查与自动化测试 (`npm test`)。 |
 | `resources/icon.png` / `resources/embed.go` | 1024×1024 透明背景应用图标与 `//go:embed` 资源包；构建时由 MyGo 自动生成 Windows `.exe` 内嵌图标及 NSIS 安装包图标，同时供运行时窗口、任务栏与界面品牌徽标复用。 |
 | `internal/config/config.go` | 管理应用持久化配置（`config.json`），支持界面语言（`language`）、主题与国服/国际服路径只读校验及版本号读取。 |
-| `internal/config/records.go` / `playlists.go` | 管理持久化最近浏览记录（物品/任务/理符/副本/音乐，上限 500 条）、收藏名单（物品/任务/理符/成就/副本/音乐，区分 `bgm` 与 `orchestrion`）、自定义音乐播放列表（上限 5 个、支持列表与曲目排序及播放模式记忆）及各页面上次浏览状态 (`LastVisited`)，序列化存储于应用数据目录 `history.json`。 |
+| `internal/config/records.go` / `playlists.go` | 管理持久化最近浏览记录（物品/任务/理符/副本/坐骑/宠物/幻卡/音乐，上限 500 条）、收藏名单（物品/任务/理符/成就/副本/坐骑/宠物/幻卡/音乐，区分 `bgm` 与 `orchestrion`）、自定义音乐播放列表（上限 5 个、支持列表与曲目排序及播放模式记忆）及各页面上次浏览状态 (`LastVisited`)，序列化存储于应用数据目录 `history.json`。 |
 | `internal/i18n/` | 内嵌中文/日语/英语 JSON 词条表与 `{key}` 占位符格式化，提供跨平台非阻塞系统语言自动探测、MyGo BCP 47 映射及副语言展示规则。 |
 | `internal/changelog/` | Keep a Changelog 格式 Markdown 结构化解析器，提取版本号、发布日期、中/英/日语义分类、加粗标题/正文、二级子条目及行内代码与链接。 |
 | `internal/sqpack/hash.go` | 实现 FF14 SqPack 使用的 JamCRC32 哈希及 `.index` / `.index2` 路径哈希计算。 |
@@ -24,7 +24,7 @@
 | `internal/sqpack/icon.go` | 纯 Go `060000` 图标索引与 `.dat` 资源存在性扫描、变体路径映射（含 `_hr1`/`hq`/`chs`/`en`/`ja`/`de`/`fr`）、区域采样缩略图缩放及 PNG 无损解码。 |
 | `internal/sqpack/icon_digest.go` | 按物理磁盘偏移顺序扫描 `060000` 图标跨版本指纹并生成紧凑缩略图载荷（`'T'+zlib .tex` / `'P'+PNG`）与解码还原。 |
 | `internal/sqpack/text_scan.go` | 按物理归档偏移排序、复用解压器池与零堆字符串分片字节池，多核并发只读扫描客户端全量 EXD 数据表中的非空文本单元格。 |
-| `internal/gamedata/types.go` | 定义道具（含 `NameZh`/`NameJa`/`NameEn`）、装备词条、食品药效、制作配方树、采集/垂钓/刺鱼、NPC 商店、雇员探险、任务、理符、收藏品交易、成就称号与音乐 BGM 全量业务模型。 |
+| `internal/gamedata/types.go` | 定义道具（含 `NameZh`/`NameJa`/`NameEn`）、装备词条、食品药效、制作配方树、采集/垂钓/刺鱼、NPC 商店、雇员探险、任务、理符、副本、坐骑、宠物、九宫幻卡、收藏品交易、成就称号与音乐 BGM 全量业务模型。 |
 | `internal/gamedata/eorzea_time.go` | 艾欧泽亚时间 (ET) 实时换算器与按界面语言格式化的限时采集点开放窗口及现实剩余倒计时评估工具。 |
 | `internal/gamedata/shop_loader.go` | 解析 `GilShop`、`SpecialShop`、`GCScripShopItem`、`FccShop`、`CollectablesShop` 关联、多跳 `ENpcBase` 引用链与 `Level` 3D 坐标。 |
 | `internal/gamedata/retainer_loader.go` | 解析雇员探险定向筹集委托（狩猎/采矿/园艺/捕鱼）及 5 档属性门槛与产出数量索引。 |
@@ -33,12 +33,15 @@
 | `internal/gamedata/quest_text.go` | 按需从 SqPack 只读解析 `quest/xxx/Id` 文本表，按当前主语言提取任务概要、任务目的与剧情对话流并自动匹配说话人名称（带内存有界缓存）。 |
 | `internal/gamedata/leve_loader.go` | 解析 `Leve` 及其四类子表（`CraftLeve`、`GatheringLeve`、`BattleLeve`、`CompanyLeve`）、交纳物品、委托目标与 `LeveRewardItem` 概率奖励池。 |
 | `internal/gamedata/duty_loader.go` | 解析 `ContentFinderCondition`、`ContentFinderConditionTransient`、`ContentType`、`ContentUICategory`、`ContentMemberType`、`ContentRoulette`、`InstanceContent`、`InstanceContentBuff`、`DawnContent` 及 `PublicContent`/`PartyContent`，构建副本分类、资料片、编队规则、神典石/经验金币报酬、开放任务、前置副本与关联 BGM 索引。 |
+| `internal/gamedata/mount_loader.go` | 解析 `Mount`、`MountTransient`、`MountAction`、`Action`，构建坐骑图鉴、乘员数、浮空/原地/隐藏头部属性、专属技能、骑乘 BGM 联动及召唤道具反查索引。 |
+| `internal/gamedata/companion_loader.go` | 解析 `Companion`、`CompanionTransient`、`CompanionMove`、`MinionRace`、`MinionSkillType`，构建宠物图鉴、种族/行为分类、萌宠之王战斗属性/特技/特效标签及召唤道具反查索引。 |
+| `internal/gamedata/tripletriad_loader.go` | 解析 `TripleTriadCard`、`TripleTriadCardResident`、`TripleTriadCardRarity`、`TripleTriadCardType`、`TripleTriadCardObtain`、`TripleTriad`、`TripleTriadRule` 及 `ENpcBase`/`PreHandler`/`TopicSelect`，构建九宫幻卡四向数值、图鉴编号、金碟币回收、获取来源定位及可掉落该卡的对局 NPC 列表。 |
 | `internal/gamedata/collectables_loader.go` | 解析 `CollectablesShop` 收藏品交易、`SatisfactionNpc`/`SatisfactionSupply` 老主顾及 `HWDCrafterSupply` 苍天街供货三档价值与工票双向索引。 |
 | `internal/gamedata/music_loader.go` | 解析 `BGM`、`BGMSituation`、`BGMSwitch`、`BGMSystemDefine`、`WeddingBGM` 与 `Orchestrion*` 乐谱，联动区域、副本、坐骑、FATE/GATE、理符与乐谱物品，并提供并发 BGM 摘要计算。 |
-| `internal/gamedata/icon_loader.go` | 构建并合并国服/国际服有效图标总索引与每 1000 编号分组摘要（自动隐藏空分组并跳过空编号），关联物品/任务/成就/理符反向引用。 |
+| `internal/gamedata/icon_loader.go` | 构建并合并国服/国际服有效图标总索引与每 1000 编号分组摘要（自动隐藏空分组并跳过空编号），关联物品/任务/成就/理符/副本/坐骑/宠物/幻卡反向引用。 |
 | `internal/gamedata/text_search.go` | 面向全量 EXD 文本的纯内存高性能检索引擎：采用无指针连续字节 Arena、独立 SoA 64 位字符位图、BMP 直寻址高频裁剪倒排索引、多核并行匹配与 64 位整数打包排序及翻页缓存，支持顺序模糊检索（如 `AD` 匹配 `ABCD`）与英文双引号连贯精确检索（如 `"AB"`）、范围/数据表筛选及实体详情反查。 |
 | `internal/gamedata/loader.go` | 并发加载全量核心游戏表与 Schema 对齐扩展表并构建内存正反向索引，支持从本地只读客户端与历史 `.xivsnap` 快照复用同一套解析引擎，支持按目标语言 (`zh`/`ja`/`en`) 动态切换主语言数据源，兼容**仅国服**、**仅国际服**与**双服联查**三种运行模式。 |
-| `internal/gamedata/service.go` | 核心查询业务层：跨模块名称包含检索与多模块均衡排序 (`SearchGlobal`)、分页定位、中/日/英三语联合搜索与筛选、装备/HQ/自动攻击/药效计算、递归配方树、3D→2D 地图坐标换算、任务/理符、成就与音乐试听查询。 |
+| `internal/gamedata/service.go` | 核心查询业务层：跨模块名称包含检索与多模块均衡排序 (`SearchGlobal`)、分页定位、中/日/英三语联合搜索与筛选、装备/HQ/自动攻击/药效计算、递归配方树、3D→2D 地图坐标换算、任务/理符、成就、副本、坐骑、宠物、九宫幻卡与音乐试听查询。 |
 | `internal/snapshot/` | 分块固实 zstd `.xivsnap` 原始数据快照归档读写器（内嵌全量 EXD 表、配套 `EXDSchema`、BGM 音频指纹、图标指纹与变动旧图标缩略图）、维护者本地去重图标缓存、只读客户端快照打包器及直连 GitHub（走系统代理）的目录拉取与 SHA256 校验下载客户端。 |
 | `cmd/pack-snapshot/main.go` | 维护者专用只读快照打包命令行工具，读取本地 `.env` 客户端目录生成国服或国际服（日英双语合一）`.xivsnap` 快照与 `SHA256SUMS` / 目录条目清单。 |
 | `internal/backup/backup.go` / `icon_diff.go` / `text_diff.go` / `latest_additions.go` | 管理 GitHub 快照目录（`InfSein/xiv-data-snapshots`）与本地下载缓存（`snapshots/`，不再在本地自建备份），按需复用 `gamedata` 解析引擎动态读取历史 `.xivsnap` 与当前本地客户端计算实体、音乐、独立图标分区及独立全量文本分区（基于词元级 Myers 多段差异算法）的本地化字段级 Diff，并自动识别本地「上一版本」基线以快速计算各模块最新版本新增条目集合。 |
@@ -52,19 +55,22 @@
 | `internal/uiapp/icons.go` | 游戏图标与地图贴图的后台异步解码及 MyGo GPU `*ui.Bitmap` 有界缓存。 |
 | `internal/uiapp/app.go` | 客户端顶层状态机，协调首次启动系统语言探测、语言切换与数据源热重载、`modeSetup` 引导、异步加载 (`modeLoading`)、主题持久化、GitHub Release 启动静默/主动更新流程与主工作台 (`modeReady`)。 |
 | `internal/uiapp/view_setup.go` | 单画布聚焦式首次引导选目录页（含欢迎页三语实时切换、区服模式切换、拖拽路径识别与纠错）、三阶段实时加载进度页及居中「设置」中心（含语言切换、主题、路径配置与导出入口）。 |
-| `internal/uiapp/view_workbench.go` | 双层顶栏（第一行融合可拖拽标题栏含品牌菜单、折叠侧栏与全局跨模块名称检索浮层；第二行靠右全局控制栏含悬停展开详情面板的条件迷你音乐播放器并接入列表播放切歌与模式切换、浅色/深色主题一键切换、「文A」精简语言切换与项目 GitHub 入口）、左侧导航（【数据】物品/任务/理符/成就/副本、【资源】音乐/图标、【历史】最近/收藏、【工具】版本对比/文本检索/列表播放、更新日志、【设置】及左下角更新就绪重启提醒）及带页内搜索栏的物品双浮起面板。 |
+| `internal/uiapp/view_workbench.go` | 双层顶栏（第一行融合可拖拽标题栏含品牌菜单、折叠侧栏与全局跨模块名称检索浮层；第二行靠右全局控制栏含悬停展开详情面板的条件迷你音乐播放器并接入列表播放切歌与模式切换、浅色/深色主题一键切换、「文A」精简语言切换与项目 GitHub 入口）、左侧导航（【数据】物品/任务/理符/成就/副本/坐骑/宠物/幻卡、【资源】音乐/图标、【历史】最近/收藏、【工具】版本对比/文本检索/列表播放、更新日志、【设置】及左下角更新就绪重启提醒）及带页内搜索栏的物品双浮起面板。 |
 | `internal/uiapp/view_changelog.go` | 结构化多语言更新日志页面，按版本卡、发布状态徽章、变更分类标签、标题/正文分层与行内代码高亮展示 `CHANGELOG.md` 及 `docs/CHANGELOG.{en,ja}.md`，支持版本筛选、分类过滤、页内搜索与版本折叠。 |
-| `internal/uiapp/view_detail.go` | 物品阅读器风格悬浮详情面板（支持收藏切换、按当前语言规则展示副语言名称、收藏品交易与老主顾交纳明细、任务/理符关联、成就奖励、商店、配方树、采集倒计时与雇员探险）。 |
+| `internal/uiapp/view_detail.go` | 物品阅读器风格悬浮详情面板（支持收藏切换、按当前语言规则展示副语言名称、使用解锁坐骑/宠物/幻卡直跳、收藏品交易与老主顾交纳明细、任务/理符关联、成就奖励、商店、配方树、采集倒计时与雇员探险）。 |
 | `internal/uiapp/view_quests.go` | 任务检索与阅读工作台（含内置页内搜索栏、收藏切换、按规则展示副语言名称、横幅插图、前置跳转、关联过场动画与 BGM 直跳及默认折叠防剧透的概要与对话文本）。 |
 | `internal/uiapp/view_leves.go` | 理符检索与阅读工作台（含内置页内搜索栏、收藏切换、按规则展示副语言名称、四分栏筛选、发行点与目标地图坐标及奖励道具池）。 |
 | `internal/uiapp/view_achievements.go` | 悬浮面板成就与称号检索视图（含内置页内搜索栏、表格行内星标收藏切换、按规则展示成就与称号副语言名称、分类联动筛选与奖励道具跳转）。 |
 | `internal/uiapp/view_duties.go` | 副本检索与阅读工作台（含内置页内搜索栏、类型与资料片筛选、快捷分类芯片、收藏切换、副语言名称、横幅插图、参加条件与编队规则、地图预览、神典石与经验报酬直跳、随机任务、开放任务/前置副本及副本音乐直跳）。 |
+| `internal/uiapp/view_mounts.go` | 坐骑检索与阅读工作台（含内置页内搜索栏、多人/浮空/专属技能/骑乘音乐/召唤道具筛选、图鉴大图预览、参数指标、三段图鉴说明、召唤道具与骑乘 BGM 直跳及专属技能列表）。 |
+| `internal/uiapp/view_companions.go` | 宠物检索与阅读工作台（含内置页内搜索栏、种族与行为下拉筛选、范围攻击与萌宠之王特效筛选、图鉴大图预览、萌宠之王数值/特技、三段图鉴说明与召唤道具直跳）。 |
+| `internal/uiapp/view_tripletriad.go` | 九宫幻卡检索与阅读工作台（含内置页内搜索栏、星级与类型下拉筛选、EX/对局/副本/可兑换筛选、卡面大图与四向菱形数值面板、金碟币回收、说明、幻卡道具直跳、获取来源及可掉落 NPC 列表与地图定位）。 |
 | `internal/uiapp/audio_player.go` | 基于 `mygo/audio` 与 `audio/vorbis` 的纯 Go Ogg Vorbis 音频流播放器，支持播放/暂停/停止、拖拽进度、循环区间、曲终自动切歌回调及音量与静音控制。 |
-| `internal/uiapp/view_music.go` | 「资源 / 音乐」双栏工作台（汇集游戏 BGM 与管弦乐琴曲目、超 50 条自动折叠的使用场景与关联任务直跳、内置试听播放器、循环控制、收藏与加入播放列表浮层及 `.ogg`/`.scd` 导出，支持复用展示详情）。 |
+| `internal/uiapp/view_music.go` | 「资源 / 音乐」双栏工作台（汇集游戏 BGM 与管弦乐琴曲目、超 50 条自动折叠的使用场景与关联任务/副本/坐骑直跳、内置试听播放器、循环控制、收藏与加入播放列表浮层及 `.ogg`/`.scd` 导出，支持复用展示详情）。 |
 | `internal/uiapp/view_playlists.go` | 「工具 / 列表播放」双栏播放列表管理与队列播放工作台（最多 5 个自定义播放列表，支持新建、上下排序、重命名、清空/删除确认、曲目排序与移除、播放全部及列表循环/随机播放/单曲循环，并与右上角全局迷你播放器实时联动）。 |
 | `internal/uiapp/view_icons.go` | 「资源 / 图标」三栏工作台与导出弹窗（左侧每 1000 编号分组且隐藏空组、中央虚拟化图标网格自动跳过空编号、右侧高清/多语言变体属性预览与反向引用跳转，并按 SaintCoinach 规范导出单个 PNG、本地目录或 Zip 压缩包）。 |
-| `internal/uiapp/view_recent.go` | 「最近」浏览记录工作台：汇总最近打开过的物品、任务、理符、副本与音乐（上限 500 条），支持类型筛选、页内搜索、分页与右侧复用对应详情阅读或试听面板。 |
-| `internal/uiapp/view_favorites.go` | 「收藏」工作台：顶部提供物品、任务、理符、成就、副本与音乐六个切换标签页，并分别展示与对应原页面一致的双栏详情/试听或全宽表格界面。 |
+| `internal/uiapp/view_recent.go` | 「最近」浏览记录工作台：汇总最近打开过的物品、任务、理符、副本、坐骑、宠物、幻卡与音乐（上限 500 条），支持类型筛选、页内搜索、分页与右侧复用对应详情阅读或试听面板。 |
+| `internal/uiapp/view_favorites.go` | 「收藏」工作台：顶部提供物品、任务、理符、成就、副本、坐骑、宠物、幻卡与音乐九个切换标签页，并分别展示与对应原页面一致的双栏详情/试听或全宽表格界面。 |
 | `internal/uiapp/view_diff.go` / `view_diff_icons.go` / `view_diff_text.go` / `view_diff_export.go` / `latest_badge.go` | 悬浮面板版本快照对比视图（人类可读游戏版本号下拉选择、带全部/已下载/未下载分栏与纯图标操作的 GitHub 快照管理弹窗、异步快照解析加载状态、成就完整对比表格、独立「图标」平铺与缺失数据提示分区、独立「文本」双列对照与多段差异高亮对比分区、统一差异与资源批量导出弹窗、详情一键直跳及全局各模块最新版本新增标记与筛选组件）。 |
 | `internal/uiapp/view_text_search.go` | 「工具 / 文本检索」全量文本检索工作台（支持启动后后台静默预建索引与加载期进度提示、顺序模糊与英文双引号连贯精确模式实时指示、命中字符高亮、表格多语言对照列、长文本摘录展开、范围/表分布筛选、分页及关联实体详情直跳）。 |
 | `internal/uiapp/view_modals.go` | Godwit 对话框规范地图贴图预览弹窗（带坐标大头针）、全量 CSV 导出弹窗（原生目录/保存对话框 + 细进度条 + 取消控制）及 GitHub Release 检查更新弹窗。 |
@@ -97,10 +103,13 @@
   ├──► view_leves.go        (理符分类检索 + 副语言展示 + 交纳委托与奖励池)
   ├──► view_achievements.go (成就与称号一览 + 副语言展示 + 星标收藏)
   ├──► view_duties.go       (副本检索与详情 + 横幅插图 + 参加条件/规则/报酬 + 任务/音乐直跳)
+  ├──► view_mounts.go       (坐骑检索与详情 + 图鉴大图 + 乘员/技能 + 道具/骑乘音乐直跳)
+  ├──► view_companions.go   (宠物检索与详情 + 图鉴大图 + 萌宠之王属性与特技 + 道具直跳)
+  ├──► view_tripletriad.go  (九宫幻卡检索与详情 + 卡面大图与四向数值 + 获取来源与对局 NPC)
   ├──► view_music.go        (BGM 与管弦乐琴检索、场景出处、audio_player 试听、收藏与导出)
   ├──► view_icons.go        (每 1000 编号图标分组、虚拟化网格、变体预览、引用反查与 SaintCoinach 导出)
-  ├──► view_recent.go       (最近打开的物品/任务/理符/副本/音乐工作台，上限 500 条)
-  ├──► view_favorites.go    (分标签页展示收藏的物品/任务/理符/成就/副本/音乐)
+  ├──► view_recent.go       (最近打开的物品/任务/理符/副本/坐骑/宠物/幻卡/音乐工作台，上限 500 条)
+  ├──► view_favorites.go    (分标签页展示收藏的物品/任务/理符/成就/副本/坐骑/宠物/幻卡/音乐)
   ├──► view_diff.go         (版本快照对比；图标与文本独立对比分区分别由 view_diff_icons.go / view_diff_text.go 承接)
   ├──► view_text_search.go  (全量 EXD 文本模糊/精确检索工作台、多语言对照列、命中高亮、分页与实体直跳)
   ├──► view_playlists.go    (自定义音乐播放列表管理、曲目排序、列表循环/随机/单曲循环与右上角迷你播放器联动)

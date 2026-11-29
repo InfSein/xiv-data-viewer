@@ -56,6 +56,9 @@ type SystemStats struct {
 	TotalQuests            int
 	TotalLeves             int
 	TotalDuties            int
+	TotalMounts            int
+	TotalCompanions        int
+	TotalTripleTriadCards  int
 	TotalCollectables      int
 	TotalBGMs              int
 	TotalOrchestrions      int
@@ -83,6 +86,9 @@ type SystemStatus struct {
 	LeveAssignmentTypes   []LeveAssignmentTypeInfo
 	DutyTypes             []DutyTypeInfo
 	DutyExpansions        []DutyExpansionInfo
+	CompanionRaces        []CompanionRaceInfo
+	CompanionBehaviors    []CompanionBehaviorInfo
+	TripleTriadCardTypes  []TripleTriadCardTypeInfo
 	MusicCategories       []MusicCategoryInfo
 	MusicExpansions       []MusicExpansionInfo
 	IconGroups            []IconGroupInfo
@@ -247,17 +253,20 @@ type QuestTextData struct {
 
 // LatestPatchAdditions 保存相较于上一版本快照新增的各模块条目 ID 集合，用于展示最新版本标记与快捷筛选。
 type LatestPatchAdditions struct {
-	PrevPatch       string // 上一版本快照版本号（如 "7.57"）
-	CurrentPatch    string // 当前客户端识别到的版本号（如 "7.58"；目录未更新时为空）
-	Items           map[int]bool
-	Quests          map[int]bool
-	Leves           map[int]bool
-	Duties          map[int]bool
-	Achievements    map[int]bool
-	BGMs            map[int]bool
-	Orchestrions    map[int]bool
-	Icons           map[int]bool
-	HasIconBaseline bool
+	PrevPatch        string // 上一版本快照版本号（如 "7.57"）
+	CurrentPatch     string // 当前客户端识别到的版本号（如 "7.58"；目录未更新时为空）
+	Items            map[int]bool
+	Quests           map[int]bool
+	Leves            map[int]bool
+	Duties           map[int]bool
+	Mounts           map[int]bool
+	Companions       map[int]bool
+	TripleTriadCards map[int]bool
+	Achievements     map[int]bool
+	BGMs             map[int]bool
+	Orchestrions     map[int]bool
+	Icons            map[int]bool
+	HasIconBaseline  bool
 }
 
 // QuestSearchQuery 任务检索与筛选参数。
@@ -863,51 +872,63 @@ type RetainerVentureSource struct {
 // ItemDetail 单个道具的完整解析详情。
 type ItemDetail struct {
 	ItemSummary
-	DescriptionCn            string
-	DescriptionEn            string
-	DescriptionJa            string
-	StackSize                int
-	IsUnique                 bool
-	IsIndisposable           bool
-	IsCollectable            bool
-	DyeCount                 int
-	CanDesynth               bool
-	CanAetherialReduce       bool
-	IsGlamourous             bool
-	PriceLow                 int
-	IsSellable               bool
-	IsEquipment              bool
-	ClassJobCategoryName     string
-	EquipSlotName            string
-	RepairClassJobName       string
-	RepairItemName           string
-	EquipmentStats           *EquipmentStats
-	EquipmentAttributes      *EquipmentAttributes
-	ConsumableEffect         *ConsumableEffect
-	Recipes                  []RecipeDetail
-	RecipeTrees              []RecipeTreeNode
-	UsedInRecipes            []UsedInRecipeItem
-	Gathering                GatheringMethodDetail
-	Shops                    []ShopPurchaseSource
-	RetainerVentures         []RetainerVentureSource
-	CollectableTurnIns       []CollectableTurnInSource
-	CollectableRewards       []CollectableRewardSource
-	RewardedFromQuests       []ItemQuestSource
-	TurnInForLeves           []ItemLeveSource
-	RewardedFromLeves        []ItemLeveSource
-	RewardedFromAchievements []AchievementEntry
+	DescriptionCn                string
+	DescriptionEn                string
+	DescriptionJa                string
+	StackSize                    int
+	IsUnique                     bool
+	IsIndisposable               bool
+	IsCollectable                bool
+	DyeCount                     int
+	CanDesynth                   bool
+	CanAetherialReduce           bool
+	IsGlamourous                 bool
+	PriceLow                     int
+	IsSellable                   bool
+	IsEquipment                  bool
+	ClassJobCategoryName         string
+	EquipSlotName                string
+	RepairClassJobName           string
+	RepairItemName               string
+	EquipmentStats               *EquipmentStats
+	EquipmentAttributes          *EquipmentAttributes
+	ConsumableEffect             *ConsumableEffect
+	Recipes                      []RecipeDetail
+	RecipeTrees                  []RecipeTreeNode
+	UsedInRecipes                []UsedInRecipeItem
+	Gathering                    GatheringMethodDetail
+	Shops                        []ShopPurchaseSource
+	RetainerVentures             []RetainerVentureSource
+	CollectableTurnIns           []CollectableTurnInSource
+	CollectableRewards           []CollectableRewardSource
+	RewardedFromQuests           []ItemQuestSource
+	TurnInForLeves               []ItemLeveSource
+	RewardedFromLeves            []ItemLeveSource
+	RewardedFromAchievements     []AchievementEntry
+	UnlocksMountID               int
+	UnlocksMountName             string
+	UnlocksMountIconID           int
+	UnlocksCompanionID           int
+	UnlocksCompanionName         string
+	UnlocksCompanionIconID       int
+	UnlocksTripleTriadCardID     int
+	UnlocksTripleTriadCardName   string
+	UnlocksTripleTriadCardIconID int
 }
 
 // GlobalSearchHitKind 标识全局搜索精准命中的所属模块。
 type GlobalSearchHitKind string
 
 const (
-	GlobalHitItem        GlobalSearchHitKind = "item"
-	GlobalHitQuest       GlobalSearchHitKind = "quest"
-	GlobalHitLeve        GlobalSearchHitKind = "leve"
-	GlobalHitAchievement GlobalSearchHitKind = "achievement"
-	GlobalHitDuty        GlobalSearchHitKind = "duty"
-	GlobalHitMusic       GlobalSearchHitKind = "music"
+	GlobalHitItem            GlobalSearchHitKind = "item"
+	GlobalHitQuest           GlobalSearchHitKind = "quest"
+	GlobalHitLeve            GlobalSearchHitKind = "leve"
+	GlobalHitAchievement     GlobalSearchHitKind = "achievement"
+	GlobalHitDuty            GlobalSearchHitKind = "duty"
+	GlobalHitMount           GlobalSearchHitKind = "mount"
+	GlobalHitCompanion       GlobalSearchHitKind = "companion"
+	GlobalHitTripleTriadCard GlobalSearchHitKind = "tripletriad"
+	GlobalHitMusic           GlobalSearchHitKind = "music"
 )
 
 // GlobalSearchHit 表示一条全局名称精准匹配结果。
@@ -1267,6 +1288,212 @@ type DutySearchQuery struct {
 // DutySearchResponse 副本分页检索结果。
 type DutySearchResponse struct {
 	Items      []DutyEntry
+	Total      int
+	Page       int
+	PageSize   int
+	TotalPages int
+}
+
+// MountActionInfo 表示坐骑可使用的专属技能动作。
+type MountActionInfo struct {
+	ID     int
+	Name   string
+	IconID int
+}
+
+// MountEntry 表示单个坐骑（Mount）的完整解析数据。
+type MountEntry struct {
+	ID                  int
+	NameCn              string
+	NameZh              string
+	NameEn              string
+	NameJa              string
+	Description         string
+	DescriptionEnhanced string
+	Tooltip             string
+	IconID              int
+	PortraitIconID      int
+	Order               int
+	UIPriority          int
+	Seats               int
+	ExtraSeats          int
+	IsAirborne          bool
+	IsEmote             bool
+	IsImmobile          bool
+	HideHeadgear        bool
+	RideBGMID           int
+	RideBGM             *DutyBGMRef
+	Actions             []MountActionInfo
+	ItemID              int
+	ItemName            string
+	ItemIconID          int
+}
+
+// MountSearchQuery 坐骑检索与筛选参数。
+type MountSearchQuery struct {
+	Q        string
+	Filter   string // all|multi_seat|airborne|with_action|with_bgm|with_item
+	NewOnly  bool
+	Page     int
+	PageSize int
+}
+
+// MountSearchResponse 坐骑分页检索结果。
+type MountSearchResponse struct {
+	Items      []MountEntry
+	Total      int
+	Page       int
+	PageSize   int
+	TotalPages int
+}
+
+// CompanionRaceInfo 表示宠物种族（动物/魔物/玩偶/机件）统计信息。
+type CompanionRaceInfo struct {
+	ID    int
+	Name  string
+	Count int
+}
+
+// CompanionBehaviorInfo 表示宠物行为模式（跟从/自主/静止）统计信息。
+type CompanionBehaviorInfo struct {
+	ID    int
+	Name  string
+	Count int
+}
+
+// CompanionEntry 表示单个宠物（Companion）的完整解析数据。
+type CompanionEntry struct {
+	ID                       int
+	NameCn                   string
+	NameZh                   string
+	NameEn                   string
+	NameJa                   string
+	Description              string
+	DescriptionEnhanced      string
+	Tooltip                  string
+	IconID                   int
+	PortraitIconID           int
+	Order                    int
+	BehaviorID               int
+	BehaviorName             string
+	RaceID                   int
+	RaceName                 string
+	Cost                     int
+	HP                       int
+	Attack                   int
+	Defense                  int
+	Speed                    int
+	SkillCost                int
+	SkillAngle               int
+	SkillTypeID              int
+	SkillTypeName            string
+	SpecialActionName        string
+	SpecialActionDescription string
+	HasAreaAttack            bool
+	StrengthGate             bool
+	StrengthEye              bool
+	StrengthShield           bool
+	StrengthArcana           bool
+	Battle                   bool
+	ItemID                   int
+	ItemName                 string
+	ItemIconID               int
+}
+
+// CompanionSearchQuery 宠物检索与筛选参数。
+type CompanionSearchQuery struct {
+	Q          string
+	RaceID     int
+	BehaviorID int
+	Filter     string // all|aoe|gate|eye|shield|arcana
+	NewOnly    bool
+	Page       int
+	PageSize   int
+}
+
+// CompanionSearchResponse 宠物分页检索结果。
+type CompanionSearchResponse struct {
+	Items      []CompanionEntry
+	Total      int
+	Page       int
+	PageSize   int
+	TotalPages int
+}
+
+// TripleTriadCardTypeInfo 表示九宫幻卡类型（蛮神/拂晓/兽人/帝国）统计信息。
+type TripleTriadCardTypeInfo struct {
+	ID    int
+	Name  string
+	Count int
+}
+
+// TripleTriadOpponent 表示可通过九宫幻卡对局掉落某幻卡的 NPC 对手信息。
+type TripleTriadOpponent struct {
+	NpcID             int
+	NpcName           string
+	NpcTitle          string
+	Fee               int
+	StartTime         int
+	EndTime           int
+	Rules             []string
+	UsesRegionalRules bool
+	Location          *MapLocationPoint
+	PreviousQuestID   int
+	PreviousQuestName string
+}
+
+// TripleTriadCardEntry 表示单张九宫幻卡（TripleTriadCard）的完整解析数据。
+type TripleTriadCardEntry struct {
+	ID                    int
+	NameCn                string
+	NameZh                string
+	NameEn                string
+	NameJa                string
+	Description           string
+	IconID                int
+	PortraitIconID        int
+	Order                 int
+	SortKey               int
+	UIPriority            int
+	CardNumberLabel       string
+	Top                   int
+	Right                 int
+	Bottom                int
+	Left                  int
+	Rarity                int
+	CardTypeID            int
+	CardTypeName          string
+	SaleValue             int
+	ItemID                int
+	ItemName              string
+	ItemIconID            int
+	AcquisitionTypeID     int
+	AcquisitionLabel      string
+	AcquisitionIconID     int
+	AcquisitionTargetKind string // duty|fate|npc|item|achievement|""
+	AcquisitionTargetID   int
+	AcquisitionTargetName string
+	AcquisitionLocation   *MapLocationPoint
+	UnlockQuestID         int
+	UnlockQuestName       string
+	UnlockQuestIconID     int
+	Opponents             []TripleTriadOpponent
+}
+
+// TripleTriadCardSearchQuery 九宫幻卡检索与筛选参数。
+type TripleTriadCardSearchQuery struct {
+	Q          string
+	Rarity     int    // 0 表示全部星级，1..5 指定星级
+	CardTypeID int    // -1 表示全部类型，0 表示无类型，>0 指定类型
+	Filter     string // all|ex|with_opponent|with_duty|sellable
+	NewOnly    bool
+	Page       int
+	PageSize   int
+}
+
+// TripleTriadCardSearchResponse 九宫幻卡分页检索结果。
+type TripleTriadCardSearchResponse struct {
+	Items      []TripleTriadCardEntry
 	Total      int
 	Page       int
 	PageSize   int

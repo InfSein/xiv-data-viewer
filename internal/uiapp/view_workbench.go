@@ -666,6 +666,9 @@ func (a *App) globalJumpTargets() []globalJumpTarget {
 		{tab: tabLeves, label: a.t("search.global_module_leve"), icon: icoClipboard},
 		{tab: tabAchievements, label: a.t("search.global_module_achievement"), icon: icoTrophy},
 		{tab: tabDuties, label: a.t("search.global_module_duty"), icon: icoDungeon},
+		{tab: tabMounts, label: a.t("search.global_module_mount"), icon: icoMount},
+		{tab: tabCompanions, label: a.t("search.global_module_companion"), icon: icoCompanion},
+		{tab: tabTripleTriad, label: a.t("search.global_module_tripletriad"), icon: icoTripleTriad},
 		{tab: tabMusic, label: a.t("search.global_module_music"), icon: icoMusic},
 		{tab: tabIcons, label: a.t("search.global_module_icon"), icon: icoImage},
 		{tab: tabDiff, label: a.t("search.global_module_diff"), icon: icoCompare},
@@ -713,6 +716,12 @@ func (a *App) globalHitBadgeAndIcon(kind gamedata.GlobalSearchHitKind) (string, 
 		return a.t("search.global_module_achievement"), pillAccent, icoTrophy
 	case gamedata.GlobalHitDuty:
 		return a.t("search.global_module_duty"), pillWarning, icoDungeon
+	case gamedata.GlobalHitMount:
+		return a.t("search.global_module_mount"), pillPositive, icoMount
+	case gamedata.GlobalHitCompanion:
+		return a.t("search.global_module_companion"), pillAccent, icoCompanion
+	case gamedata.GlobalHitTripleTriadCard:
+		return a.t("search.global_module_tripletriad"), pillWarning, icoTripleTriad
 	case gamedata.GlobalHitMusic:
 		return a.t("search.global_module_music"), pillAccent, icoMusic
 	default:
@@ -928,50 +937,60 @@ func (a *App) renderTitleSearch(c *ui.Context) {
 
 				kitSeparator(c, false).Margin(4, 6)
 
-				// 3. 底部固定跳转搜索区（始终显示，不随上方结果滚动消失）
-				ui.Column(c).FillWidth().Shrink(0).Gap(1).Children(func() {
+				// 3. 底部固定跳转搜索区（2 列紧凑排布，始终显示且不挤压上方结果滚动区）
+				ui.Column(c).FillWidth().Shrink(0).Gap(2).Children(func() {
 					ui.Row(c).FillWidth().Padding(2, 8, 2, 8).Children(func() {
 						ui.Text(c, a.t("search.global_jump_header")).FontSize(t.text.micro).FontWeight(500).TextColor(t.muted).SingleLine()
 					})
 
 					trimmedQ := strings.TrimSpace(a.globalSearchQ)
-					for j, jt := range targets {
-						actionIdx := len(hits) + j
-						active := a.globalSearchIdx == actionIdx
-						isCurrent := jt.tab == a.tab
-						actionLabel := a.tf("search.global_jump_action", "module", jt.label)
-						row := ui.ButtonBase(c.Key(fmt.Sprintf("gs-jump-%d", jt.tab))).
-							Label(actionLabel).FillWidth().Height(28).Padding(0, 8).Gap(8).Radius(t.radius.md).
-							Justify(ui.SpaceBetween).AlignItems(ui.Center).
-							Cursor(ui.CursorPointer).Transition(colorTransition(motionFast))
-						if row.Hovered() || active {
-							row.Background(t.tint(1.25))
-						}
-						if active && a.globalSearchScrollTo {
-							a.globalSearchScrollTo = false
-						}
-						row.Children(func() {
-							ui.Row(c).Gap(8).AlignItems(ui.Center).Grow(1).Shrink(1).MinWidth(0).Children(func() {
-								icoCol := t.muted
-								if active || row.Hovered() {
-									icoCol = t.primary
+					for rowStart := 0; rowStart < len(targets); rowStart += 2 {
+						ui.Row(c).FillWidth().Gap(2).Children(func() {
+							for col := 0; col < 2; col++ {
+								j := rowStart + col
+								if j >= len(targets) {
+									ui.Box(c).Grow(1).Shrink(1).MinWidth(0)
+									continue
 								}
-								ui.Icon(c, jt.icon).Size(iconSm, iconSm).Shrink(0).TextColor(icoCol)
-								ui.Text(c, actionLabel).FontSize(t.text.xs).FontWeight(500).TextColor(t.foreground).SingleLine().Shrink(0)
-								if trimmedQ != "" {
-									ui.Text(c, formatQuotedQuery(a.Language(), trimmedQ)).FontSize(t.text.xs).TextColor(t.muted).SingleLine().Grow(1).Shrink(1)
+								jt := targets[j]
+								actionIdx := len(hits) + j
+								active := a.globalSearchIdx == actionIdx
+								isCurrent := jt.tab == a.tab
+								actionLabel := a.tf("search.global_jump_action", "module", jt.label)
+								row := ui.ButtonBase(c.Key(fmt.Sprintf("gs-jump-%d", jt.tab))).
+									Label(actionLabel).Grow(1).Shrink(1).MinWidth(0).Height(26).Padding(0, 8).Gap(6).Radius(t.radius.md).
+									Justify(ui.SpaceBetween).AlignItems(ui.Center).
+									Cursor(ui.CursorPointer).Transition(colorTransition(motionFast))
+								if row.Hovered() || active {
+									row.Background(t.tint(1.25))
 								}
-							})
-							ui.Row(c).Gap(6).AlignItems(ui.Center).Shrink(0).Children(func() {
-								if isCurrent {
-									drawPill(c, a.t("search.global_current_page"), pillOutline)
+								if active && a.globalSearchScrollTo {
+									a.globalSearchScrollTo = false
 								}
-								ui.Icon(c, icoArrowRight).Size(iconXs, iconXs).TextColor(t.muted)
-							})
+								row.Children(func() {
+									ui.Row(c).Gap(6).AlignItems(ui.Center).Grow(1).Shrink(1).MinWidth(0).Children(func() {
+										icoCol := t.muted
+										if active || row.Hovered() {
+											icoCol = t.primary
+										}
+										ui.Icon(c, jt.icon).Size(iconSm, iconSm).Shrink(0).TextColor(icoCol)
+										ui.Text(c, actionLabel).FontSize(t.text.xs).FontWeight(500).TextColor(t.foreground).SingleLine().Shrink(0)
+										if trimmedQ != "" && !isCurrent {
+											ui.Text(c, formatQuotedQuery(a.Language(), trimmedQ)).FontSize(t.text.micro).TextColor(t.muted).SingleLine().Grow(1).Shrink(1)
+										}
+									})
+									ui.Row(c).Gap(4).AlignItems(ui.Center).Shrink(0).Children(func() {
+										if isCurrent {
+											drawPill(c, a.t("search.global_current_page"), pillOutline)
+										}
+										ui.Icon(c, icoArrowRight).Size(iconXs, iconXs).TextColor(t.muted)
+									})
+								})
+								if row.Clicked() {
+									a.jumpToModuleSearch(jt.tab)
+								}
+							}
 						})
-						if row.Clicked() {
-							a.jumpToModuleSearch(jt.tab)
-						}
 					}
 				})
 			})
@@ -1014,6 +1033,12 @@ func (a *App) renderShellBody(c *ui.Context) {
 				a.renderAchievementsView(c)
 			case tabDuties:
 				a.renderDutiesView(c)
+			case tabMounts:
+				a.renderMountsView(c)
+			case tabCompanions:
+				a.renderCompanionsView(c)
+			case tabTripleTriad:
+				a.renderTripleTriadView(c)
 			case tabMusic:
 				a.renderMusicView(c)
 			case tabIcons:
@@ -1044,20 +1069,32 @@ func (a *App) renderSidebar(c *ui.Context) {
 	t := themeOf(c)
 	ui.Column(c).Fill().Padding(6, 4, 4, 4).Justify(ui.SpaceBetween).Children(func() {
 		ui.Scroll(c.Key("sidebar-scroll")).Grow(1).Shrink(1).Children(func() {
-			ui.Column(c).FillWidth().Gap(2).Children(func() {
-				ui.Text(c, a.t("nav.section.data")).FontSize(t.text.micro).FontWeight(500).TextColor(t.muted).Padding(4, 10, 4, 10)
+			ui.Column(c).FillWidth().Gap(1).Children(func() {
+				ui.Text(c, a.t("nav.section.data")).FontSize(t.text.micro).FontWeight(500).TextColor(t.muted).Padding(2, 10, 2, 10)
 
 				achCnt := ""
 				itemCnt := ""
 				questCnt := ""
 				leveCnt := ""
 				dutyCnt := ""
+				mountCnt := ""
+				compCnt := ""
+				ttCnt := ""
 				if a.status != nil {
 					achCnt = formatInt(a.status.Stats.TotalAchievements)
 					itemCnt = formatInt(a.status.Stats.TotalItems)
 					questCnt = formatInt(a.status.Stats.TotalQuests)
 					leveCnt = formatInt(a.status.Stats.TotalLeves)
 					dutyCnt = formatInt(a.status.Stats.TotalDuties)
+					if a.status.Stats.TotalMounts > 0 {
+						mountCnt = formatInt(a.status.Stats.TotalMounts)
+					}
+					if a.status.Stats.TotalCompanions > 0 {
+						compCnt = formatInt(a.status.Stats.TotalCompanions)
+					}
+					if a.status.Stats.TotalTripleTriadCards > 0 {
+						ttCnt = formatInt(a.status.Stats.TotalTripleTriadCards)
+					}
 				}
 				if kitSidebarItem(c, "nav-items", icoPackage, icoPackageFill, a.t("nav.items"), itemCnt, a.tab == tabWorkbench, false) {
 					a.navigateTab(tabWorkbench)
@@ -1074,8 +1111,17 @@ func (a *App) renderSidebar(c *ui.Context) {
 				if kitSidebarItem(c, "nav-duties", icoDungeon, icoDungeonFill, a.t("nav.duties"), dutyCnt, a.tab == tabDuties, false) {
 					a.navigateTab(tabDuties)
 				}
+				if kitSidebarItem(c, "nav-mounts", icoMount, icoMountFill, a.t("nav.mounts"), mountCnt, a.tab == tabMounts, false) {
+					a.navigateTab(tabMounts)
+				}
+				if kitSidebarItem(c, "nav-companions", icoCompanion, icoCompanionFill, a.t("nav.companions"), compCnt, a.tab == tabCompanions, false) {
+					a.navigateTab(tabCompanions)
+				}
+				if kitSidebarItem(c, "nav-tripletriad", icoTripleTriad, icoTripleTriadFill, a.t("nav.tripletriad"), ttCnt, a.tab == tabTripleTriad, false) {
+					a.navigateTab(tabTripleTriad)
+				}
 
-				ui.Text(c, a.t("nav.section.resources")).FontSize(t.text.micro).FontWeight(500).TextColor(t.muted).Padding(14, 10, 4, 10)
+				ui.Text(c, a.t("nav.section.resources")).FontSize(t.text.micro).FontWeight(500).TextColor(t.muted).Padding(8, 10, 2, 10)
 				musicCnt := ""
 				if a.status != nil && a.status.Stats.TotalMusic > 0 {
 					musicCnt = formatInt(a.status.Stats.TotalMusic)
@@ -1091,7 +1137,7 @@ func (a *App) renderSidebar(c *ui.Context) {
 					a.navigateTab(tabIcons)
 				}
 
-				ui.Text(c, a.t("nav.section.history")).FontSize(t.text.micro).FontWeight(500).TextColor(t.muted).Padding(14, 10, 4, 10)
+				ui.Text(c, a.t("nav.section.history")).FontSize(t.text.micro).FontWeight(500).TextColor(t.muted).Padding(8, 10, 2, 10)
 				recentCnt := ""
 				if cnt := len(a.records.Recent); cnt > 0 {
 					recentCnt = formatInt(cnt)
@@ -1107,7 +1153,7 @@ func (a *App) renderSidebar(c *ui.Context) {
 					a.navigateTab(tabFavorites)
 				}
 
-				ui.Text(c, a.t("nav.section.tools")).FontSize(t.text.micro).FontWeight(500).TextColor(t.muted).Padding(14, 10, 4, 10)
+				ui.Text(c, a.t("nav.section.tools")).FontSize(t.text.micro).FontWeight(500).TextColor(t.muted).Padding(8, 10, 2, 10)
 
 				if kitSidebarItem(c, "nav-diff", icoCompare, icoCompare, a.t("nav.diff"), "", a.tab == tabDiff, false) {
 					a.navigateTab(tabDiff)

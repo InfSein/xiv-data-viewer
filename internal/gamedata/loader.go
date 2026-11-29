@@ -208,6 +208,20 @@ type Store struct {
 	DutyExpansionList    []DutyExpansionInfo
 	InstanceContentToCFC map[int]int
 
+	// 坐骑、宠物与九宫幻卡索引
+	Mounts                []MountEntry
+	MountByID             map[int]MountEntry
+	MountByItemID         map[int]int
+	Companions            []CompanionEntry
+	CompanionByID         map[int]CompanionEntry
+	CompanionByItemID     map[int]int
+	CompanionRaceList     []CompanionRaceInfo
+	CompanionBehaviorList []CompanionBehaviorInfo
+	TripleTriadCards      []TripleTriadCardEntry
+	TripleTriadCardByID   map[int]TripleTriadCardEntry
+	TripleTriadCardByItem map[int]int
+	TripleTriadCardTypes  []TripleTriadCardTypeInfo
+
 	// 音乐（游戏 BGM 与管弦乐琴）索引
 	Music              []MusicEntry
 	BGMs               []MusicEntry
@@ -312,6 +326,11 @@ type rawLangNoneSheets struct {
 	gfateTypes                   *sqpack.SchemaSheet
 	cutscenes                    *sqpack.SchemaSheet
 	eventSystemDefines           *sqpack.SchemaSheet
+	mountActions                 *sqpack.SchemaSheet
+	ttCardResidents              *sqpack.SchemaSheet
+	ttCardRarities               *sqpack.SchemaSheet
+	ttCardObtains                *sqpack.SchemaSheet
+	tripleTriads                 *sqpack.SchemaSheet
 }
 
 type rawPrimaryLangSheets struct {
@@ -360,6 +379,25 @@ type rawPrimaryLangSheets struct {
 	grandCompanies             *sqpack.SchemaSheet
 	exVersions                 *sqpack.SchemaSheet
 	mounts                     *sqpack.SchemaSheet
+	mountsCn                   *sqpack.SchemaSheet
+	mountsEn                   *sqpack.SchemaSheet
+	mountsJa                   *sqpack.SchemaSheet
+	mountTransients            *sqpack.SchemaSheet
+	companions                 *sqpack.SchemaSheet
+	companionsCn               *sqpack.SchemaSheet
+	companionsEn               *sqpack.SchemaSheet
+	companionsJa               *sqpack.SchemaSheet
+	companionTransients        *sqpack.SchemaSheet
+	companionMoves             *sqpack.SchemaSheet
+	minionRaces                *sqpack.SchemaSheet
+	minionSkillTypes           *sqpack.SchemaSheet
+	ttCards                    *sqpack.SchemaSheet
+	ttCardsCn                  *sqpack.SchemaSheet
+	ttCardsEn                  *sqpack.SchemaSheet
+	ttCardsJa                  *sqpack.SchemaSheet
+	ttCardTypes                *sqpack.SchemaSheet
+	ttRules                    *sqpack.SchemaSheet
+	addons                     *sqpack.SchemaSheet
 	actions                    *sqpack.SchemaSheet
 	emotes                     *sqpack.SchemaSheet
 	generalActions             *sqpack.SchemaSheet
@@ -771,40 +809,47 @@ func loadGameDataStoreCore(in coreStoreLoadInput) (*Store, error) {
 		inclusionSeries           map[int][]sqpack.SubRow
 
 		// Schema 对齐表（任务 / 理符 / 收藏品）
-		questsPrimary, questsCn, questsEn, questsJa                *sqpack.SchemaSheet
-		journalGenres, journalCategories, journalSections          *sqpack.SchemaSheet
-		completeJournals                                           *sqpack.SchemaSheet
-		cutscenes, eventSystemDefines                              *sqpack.SchemaSheet
-		questClassJobRewards                                       *sqpack.SchemaSubrowSheet
-		questRewardOthers, eventIconTypes, paramGrows              *sqpack.SchemaSheet
-		beastTribes, beastRankBonuses, beastReputationRanks        *sqpack.SchemaSheet
-		grandCompanies, exVersions, mounts, actions, emotes        *sqpack.SchemaSheet
-		generalActions, instanceContents, contentFinderConditions  *sqpack.SchemaSheet
-		contentFinderConditionsCn, contentFinderConditionsEn       *sqpack.SchemaSheet
-		contentFinderConditionsJa, cfcTransients                   *sqpack.SchemaSheet
-		contentTypes, contentUICategories, contentRoulettes        *sqpack.SchemaSheet
-		contentMemberTypes, instanceContentBuffs                   *sqpack.SchemaSheet
-		publicContents, partyContents, dawnContents                *sqpack.SchemaSheet
-		eobjNames                                                  *sqpack.SchemaSheet
-		levesPrimary, levesCn, levesEn, levesJa                    *sqpack.SchemaSheet
-		craftLeves, gatheringLeves, gatheringLeveRoutes            *sqpack.SchemaSheet
-		battleLeves, companyLeves                                  *sqpack.SchemaSheet
-		leveRewardItems, leveRewardItemGroups, leveAssignmentTypes *sqpack.SchemaSheet
-		leveClients, towns, leveStrings                            *sqpack.SchemaSheet
-		gatheringLeveRules, battleLeveRules, companyLeveRules      *sqpack.SchemaSheet
-		eventItems, bnpcNames                                      *sqpack.SchemaSheet
-		collectablesShops, collectablesShopItemGroups              *sqpack.SchemaSheet
-		collectablesShopItems                                      *sqpack.SchemaSubrowSheet
-		collectablesShopRefines                                    *sqpack.SchemaSheet
-		collectablesShopRewardItems, collectablesShopRewardScrips  *sqpack.SchemaSheet
-		satisfactionNpcs, satisfactionRewards                      *sqpack.SchemaSheet
-		satisfactionSupplies                                       *sqpack.SchemaSubrowSheet
-		hwdSupplies, hwdRewards, hwdTerms                          *sqpack.SchemaSheet
-		bgmSheet, bgmSituations, bgmSwitches, bgmSystemDefines     *sqpack.SchemaSheet
-		orchPaths, orchUiparams, gfates, gfateTypes                *sqpack.SchemaSheet
-		weddingBGMs, weddingBGMsEn, weddingBGMsJa                  *sqpack.SchemaSheet
-		orchPrimary, orchCn, orchEn, orchJa, orchCategories        *sqpack.SchemaSheet
-		fates, goldSaucerTexts                                     *sqpack.SchemaSheet
+		questsPrimary, questsCn, questsEn, questsJa                 *sqpack.SchemaSheet
+		journalGenres, journalCategories, journalSections           *sqpack.SchemaSheet
+		completeJournals                                            *sqpack.SchemaSheet
+		cutscenes, eventSystemDefines                               *sqpack.SchemaSheet
+		questClassJobRewards                                        *sqpack.SchemaSubrowSheet
+		questRewardOthers, eventIconTypes, paramGrows               *sqpack.SchemaSheet
+		beastTribes, beastRankBonuses, beastReputationRanks         *sqpack.SchemaSheet
+		grandCompanies, exVersions, mounts, actions, emotes         *sqpack.SchemaSheet
+		generalActions, instanceContents, contentFinderConditions   *sqpack.SchemaSheet
+		contentFinderConditionsCn, contentFinderConditionsEn        *sqpack.SchemaSheet
+		contentFinderConditionsJa, cfcTransients                    *sqpack.SchemaSheet
+		contentTypes, contentUICategories, contentRoulettes         *sqpack.SchemaSheet
+		contentMemberTypes, instanceContentBuffs                    *sqpack.SchemaSheet
+		publicContents, partyContents, dawnContents                 *sqpack.SchemaSheet
+		eobjNames                                                   *sqpack.SchemaSheet
+		levesPrimary, levesCn, levesEn, levesJa                     *sqpack.SchemaSheet
+		craftLeves, gatheringLeves, gatheringLeveRoutes             *sqpack.SchemaSheet
+		battleLeves, companyLeves                                   *sqpack.SchemaSheet
+		leveRewardItems, leveRewardItemGroups, leveAssignmentTypes  *sqpack.SchemaSheet
+		leveClients, towns, leveStrings                             *sqpack.SchemaSheet
+		gatheringLeveRules, battleLeveRules, companyLeveRules       *sqpack.SchemaSheet
+		eventItems, bnpcNames                                       *sqpack.SchemaSheet
+		collectablesShops, collectablesShopItemGroups               *sqpack.SchemaSheet
+		collectablesShopItems                                       *sqpack.SchemaSubrowSheet
+		collectablesShopRefines                                     *sqpack.SchemaSheet
+		collectablesShopRewardItems, collectablesShopRewardScrips   *sqpack.SchemaSheet
+		satisfactionNpcs, satisfactionRewards                       *sqpack.SchemaSheet
+		satisfactionSupplies                                        *sqpack.SchemaSubrowSheet
+		hwdSupplies, hwdRewards, hwdTerms                           *sqpack.SchemaSheet
+		bgmSheet, bgmSituations, bgmSwitches, bgmSystemDefines      *sqpack.SchemaSheet
+		orchPaths, orchUiparams, gfates, gfateTypes                 *sqpack.SchemaSheet
+		weddingBGMs, weddingBGMsEn, weddingBGMsJa                   *sqpack.SchemaSheet
+		orchPrimary, orchCn, orchEn, orchJa, orchCategories         *sqpack.SchemaSheet
+		fates, goldSaucerTexts                                      *sqpack.SchemaSheet
+		mountsCn, mountsEn, mountsJa, mountTransients, mountActions *sqpack.SchemaSheet
+		companions, companionsCn, companionsEn, companionsJa        *sqpack.SchemaSheet
+		companionTransients, companionMoves                         *sqpack.SchemaSheet
+		minionRaces, minionSkillTypes                               *sqpack.SchemaSheet
+		ttCards, ttCardsCn, ttCardsEn, ttCardsJa                    *sqpack.SchemaSheet
+		ttCardResidents, ttCardRarities, ttCardTypes, ttCardObtains *sqpack.SchemaSheet
+		tripleTriads, ttRules, addons                               *sqpack.SchemaSheet
 	)
 
 	var (
@@ -962,6 +1007,11 @@ func loadGameDataStoreCore(in coreStoreLoadInput) (*Store, error) {
 		gfateTypes = bn.gfateTypes
 		cutscenes = bn.cutscenes
 		eventSystemDefines = bn.eventSystemDefines
+		mountActions = bn.mountActions
+		ttCardResidents = bn.ttCardResidents
+		ttCardRarities = bn.ttCardRarities
+		ttCardObtains = bn.ttCardObtains
+		tripleTriads = bn.tripleTriads
 	} else {
 		loadSheet(primaryEXD, "EquipSlotCategory", sqpack.LangNone, nil, &rawEquipSlots)
 		loadSheet(primaryEXD, "ItemRepairResource", sqpack.LangNone, colsCol0, &rawRepairResources)
@@ -1030,6 +1080,11 @@ func loadGameDataStoreCore(in coreStoreLoadInput) (*Store, error) {
 			loadSchema(primaryEXD, "GFateType", sqpack.LangNone, []string{"Name"}, &gfateTypes)
 			loadSchema(primaryEXD, "Cutscene", sqpack.LangNone, []string{"Path"}, &cutscenes)
 			loadSchema(primaryEXD, "EventSystemDefine", sqpack.LangNone, []string{"Text", "DefineValue"}, &eventSystemDefines)
+			loadSchemaOptional(primaryEXD, "MountAction", sqpack.LangNone, nil, &mountActions)
+			loadSchemaOptional(primaryEXD, "TripleTriadCardResident", sqpack.LangNone, tripleTriadCardResidentNeededFields, &ttCardResidents)
+			loadSchemaOptional(primaryEXD, "TripleTriadCardRarity", sqpack.LangNone, []string{"Stars"}, &ttCardRarities)
+			loadSchemaOptional(primaryEXD, "TripleTriadCardObtain", sqpack.LangNone, []string{"Icon", "Text"}, &ttCardObtains)
+			loadSchemaOptional(primaryEXD, "TripleTriad", sqpack.LangNone, tripleTriadNeededFields, &tripleTriads)
 		}
 	}
 
@@ -1081,6 +1136,25 @@ func loadGameDataStoreCore(in coreStoreLoadInput) (*Store, error) {
 		grandCompanies = bp.grandCompanies
 		exVersions = bp.exVersions
 		mounts = bp.mounts
+		mountsCn = bp.mountsCn
+		mountsEn = bp.mountsEn
+		mountsJa = bp.mountsJa
+		mountTransients = bp.mountTransients
+		companions = bp.companions
+		companionsCn = bp.companionsCn
+		companionsEn = bp.companionsEn
+		companionsJa = bp.companionsJa
+		companionTransients = bp.companionTransients
+		companionMoves = bp.companionMoves
+		minionRaces = bp.minionRaces
+		minionSkillTypes = bp.minionSkillTypes
+		ttCards = bp.ttCards
+		ttCardsCn = bp.ttCardsCn
+		ttCardsEn = bp.ttCardsEn
+		ttCardsJa = bp.ttCardsJa
+		ttCardTypes = bp.ttCardTypes
+		ttRules = bp.ttRules
+		addons = bp.addons
 		actions = bp.actions
 		emotes = bp.emotes
 		generalActions = bp.generalActions
@@ -1192,6 +1266,9 @@ func loadGameDataStoreCore(in coreStoreLoadInput) (*Store, error) {
 				loadSchema(cnEXD, "Leve", sqpack.LangChineseSimplified, []string{"Name"}, &levesCn)
 				loadSchema(cnEXD, "Orchestrion", sqpack.LangChineseSimplified, []string{"Name"}, &orchCn)
 				loadSchemaOptional(cnEXD, "ContentFinderCondition", sqpack.LangChineseSimplified, []string{"Name"}, &contentFinderConditionsCn)
+				loadSchemaOptional(cnEXD, "Mount", sqpack.LangChineseSimplified, []string{"Singular"}, &mountsCn)
+				loadSchemaOptional(cnEXD, "Companion", sqpack.LangChineseSimplified, []string{"Singular"}, &companionsCn)
+				loadSchemaOptional(cnEXD, "TripleTriadCard", sqpack.LangChineseSimplified, []string{"Name"}, &ttCardsCn)
 			}
 			if globalEXD != nil {
 				if primaryLang != sqpack.LangEnglish {
@@ -1200,6 +1277,9 @@ func loadGameDataStoreCore(in coreStoreLoadInput) (*Store, error) {
 					loadSchema(globalEXD, "Orchestrion", sqpack.LangEnglish, []string{"Name", "Description"}, &orchEn)
 					loadSchema(globalEXD, "WeddingBGM", sqpack.LangEnglish, []string{"SongName"}, &weddingBGMsEn)
 					loadSchemaOptional(globalEXD, "ContentFinderCondition", sqpack.LangEnglish, []string{"Name"}, &contentFinderConditionsEn)
+					loadSchemaOptional(globalEXD, "Mount", sqpack.LangEnglish, []string{"Singular"}, &mountsEn)
+					loadSchemaOptional(globalEXD, "Companion", sqpack.LangEnglish, []string{"Singular"}, &companionsEn)
+					loadSchemaOptional(globalEXD, "TripleTriadCard", sqpack.LangEnglish, []string{"Name"}, &ttCardsEn)
 				}
 				if primaryLang != sqpack.LangJapanese {
 					loadSchema(globalEXD, "Quest", sqpack.LangJapanese, []string{"Name"}, &questsJa)
@@ -1207,6 +1287,9 @@ func loadGameDataStoreCore(in coreStoreLoadInput) (*Store, error) {
 					loadSchema(globalEXD, "Orchestrion", sqpack.LangJapanese, []string{"Name", "Description"}, &orchJa)
 					loadSchema(globalEXD, "WeddingBGM", sqpack.LangJapanese, []string{"SongName"}, &weddingBGMsJa)
 					loadSchemaOptional(globalEXD, "ContentFinderCondition", sqpack.LangJapanese, []string{"Name"}, &contentFinderConditionsJa)
+					loadSchemaOptional(globalEXD, "Mount", sqpack.LangJapanese, []string{"Singular"}, &mountsJa)
+					loadSchemaOptional(globalEXD, "Companion", sqpack.LangJapanese, []string{"Singular"}, &companionsJa)
+					loadSchemaOptional(globalEXD, "TripleTriadCard", sqpack.LangJapanese, []string{"Name"}, &ttCardsJa)
 				}
 			}
 			loadSchema(primaryEXD, "JournalGenre", primaryLang, []string{"Name", "Icon", "JournalCategory"}, &journalGenres)
@@ -1218,7 +1301,17 @@ func loadGameDataStoreCore(in coreStoreLoadInput) (*Store, error) {
 			loadSchema(primaryEXD, "BeastReputationRank", primaryLang, []string{"Name"}, &beastReputationRanks)
 			loadSchema(primaryEXD, "GrandCompany", primaryLang, []string{"Singular"}, &grandCompanies)
 			loadSchema(primaryEXD, "ExVersion", primaryLang, []string{"Name"}, &exVersions)
-			loadSchema(primaryEXD, "Mount", primaryLang, []string{"Singular", "Icon", "RideBGM"}, &mounts)
+			loadSchema(primaryEXD, "Mount", primaryLang, mountNeededFields, &mounts)
+			loadSchemaOptional(primaryEXD, "MountTransient", primaryLang, []string{"Description", "DescriptionEnhanced", "Tooltip"}, &mountTransients)
+			loadSchemaOptional(primaryEXD, "Companion", primaryLang, companionNeededFields, &companions)
+			loadSchemaOptional(primaryEXD, "CompanionTransient", primaryLang, companionTransientNeededFields, &companionTransients)
+			loadSchemaOptional(primaryEXD, "CompanionMove", primaryLang, []string{"Name"}, &companionMoves)
+			loadSchemaOptional(primaryEXD, "MinionRace", primaryLang, []string{"Name"}, &minionRaces)
+			loadSchemaOptional(primaryEXD, "MinionSkillType", primaryLang, []string{"Name"}, &minionSkillTypes)
+			loadSchemaOptional(primaryEXD, "TripleTriadCard", primaryLang, []string{"Name", "Description"}, &ttCards)
+			loadSchemaOptional(primaryEXD, "TripleTriadCardType", primaryLang, []string{"Name"}, &ttCardTypes)
+			loadSchemaOptional(primaryEXD, "TripleTriadRule", primaryLang, []string{"Name"}, &ttRules)
+			loadSchemaOptional(primaryEXD, "Addon", primaryLang, []string{"Text"}, &addons)
 			loadSchema(primaryEXD, "Action", primaryLang, []string{"Name", "Icon"}, &actions)
 			loadSchema(primaryEXD, "Emote", primaryLang, []string{"Name", "Icon"}, &emotes)
 			loadSchema(primaryEXD, "GeneralAction", primaryLang, []string{"Name", "Icon"}, &generalActions)
@@ -1384,6 +1477,9 @@ func loadGameDataStoreCore(in coreStoreLoadInput) (*Store, error) {
 		orchEn = orchPrimary
 		weddingBGMsEn = weddingBGMs
 		contentFinderConditionsEn = contentFinderConditions
+		mountsEn = mounts
+		companionsEn = companions
+		ttCardsEn = ttCards
 	case sqpack.LangJapanese:
 		itemsJa = itemsPrimary
 		achievementsJa = achievementsPrimary
@@ -1393,6 +1489,9 @@ func loadGameDataStoreCore(in coreStoreLoadInput) (*Store, error) {
 		orchJa = orchPrimary
 		weddingBGMsJa = weddingBGMs
 		contentFinderConditionsJa = contentFinderConditions
+		mountsJa = mounts
+		companionsJa = companions
+		ttCardsJa = ttCards
 	}
 
 	// 构建基础字典映射
@@ -2265,6 +2364,143 @@ func loadGameDataStoreCore(in coreStoreLoadInput) (*Store, error) {
 		territoryRegionCol:   territoryRegionCol,
 	})
 
+	// 解析道具 -> 坐骑 / 宠物 / 九宫幻卡的关联映射
+	mountToItem := make(map[int]int)
+	companionToItem := make(map[int]int)
+	ttCardToItem := make(map[int]int)
+	if len(itemsPrimary) > 0 {
+		itemCols := resolveSchemaColumnIndexes(primaryEXD, schemasFS, "Item", "ItemAction", "FilterGroup", "AdditionalData")
+		iaCols := resolveSchemaColumnIndexes(primaryEXD, schemasFS, "ItemAction", "Action", "Data[0]")
+		itemActCol, itemFGCol, itemADCol := 30, 13, -1
+		if itemCols != nil {
+			if c := itemCols["ItemAction"]; c >= 0 {
+				itemActCol = c
+			}
+			if c := itemCols["FilterGroup"]; c >= 0 {
+				itemFGCol = c
+			}
+			if c := itemCols["AdditionalData"]; c >= 0 {
+				itemADCol = c
+			}
+		}
+		iaActCol, iaData0Col := 4, 5
+		if iaCols != nil {
+			if c := iaCols["Action"]; c >= 0 {
+				iaActCol = c
+			}
+			if c := iaCols["Data[0]"]; c >= 0 {
+				iaData0Col = c
+			}
+		}
+		recordMin := func(m map[int]int, targetID, itemID int) {
+			if targetID <= 0 || itemID <= 0 {
+				return
+			}
+			if prev, exists := m[targetID]; !exists || itemID < prev {
+				m[targetID] = itemID
+			}
+		}
+		for itemID, row := range itemsPrimary {
+			if itemID <= 0 {
+				continue
+			}
+			if itemFGCol >= 0 && itemADCol >= 0 && row.IntAt(itemFGCol) == 27 {
+				recordMin(ttCardToItem, row.IntAt(itemADCol), itemID)
+			}
+			if itemActCol >= 0 && len(itemActions) > 0 {
+				if iaID := row.IntAt(itemActCol); iaID > 0 {
+					if iaRow, ok := itemActions[iaID]; ok {
+						actType := iaRow.IntAt(iaActCol)
+						targetID := iaRow.IntAt(iaData0Col)
+						switch actType {
+						case 1322: // 坐骑角笛
+							recordMin(mountToItem, targetID, itemID)
+						case 853: // 宠物道具
+							recordMin(companionToItem, targetID, itemID)
+						case 3357: // 九宫幻卡道具
+							recordMin(ttCardToItem, targetID, itemID)
+						}
+					}
+				}
+			}
+		}
+	}
+
+	// 并行构建坐骑、宠物与九宫幻卡索引
+	var (
+		mountIdx       mountIndices
+		companionIdx   companionIndices
+		tripleTriadIdx tripleTriadIndices
+	)
+	var phase4WG sync.WaitGroup
+	phase4WG.Add(3)
+	go func() {
+		defer phase4WG.Done()
+		mountIdx = buildMountData(mountLoaderInput{
+			appLang:         appLang,
+			mountsPrimary:   mounts,
+			mountsCn:        mountsCn,
+			mountsEn:        mountsEn,
+			mountsJa:        mountsJa,
+			mountTransients: mountTransients,
+			mountActions:    mountActions,
+			actions:         actions,
+			bgmByID:         musicIdx.bgmByID,
+			orchByFile:      orchByFile,
+			mountToItem:     mountToItem,
+			itemSummaryByID: itemSummaryByID,
+		})
+	}()
+	go func() {
+		defer phase4WG.Done()
+		companionIdx = buildCompanionData(companionLoaderInput{
+			appLang:             appLang,
+			companionsPrimary:   companions,
+			companionsCn:        companionsCn,
+			companionsEn:        companionsEn,
+			companionsJa:        companionsJa,
+			companionTransients: companionTransients,
+			companionMoves:      companionMoves,
+			minionRaces:         minionRaces,
+			minionSkillTypes:    minionSkillTypes,
+			companionToItem:     companionToItem,
+			itemSummaryByID:     itemSummaryByID,
+		})
+	}()
+	go func() {
+		defer phase4WG.Done()
+		tripleTriadIdx = buildTripleTriadData(tripleTriadLoaderInput{
+			appLang:          appLang,
+			cardsPrimary:     ttCards,
+			cardsCn:          ttCardsCn,
+			cardsEn:          ttCardsEn,
+			cardsJa:          ttCardsJa,
+			cardResidents:    ttCardResidents,
+			cardRarities:     ttCardRarities,
+			cardTypes:        ttCardTypes,
+			cardObtains:      ttCardObtains,
+			addons:           addons,
+			tripleTriads:     tripleTriads,
+			tripleTriadRules: ttRules,
+			enpcBases:        enpcBases,
+			preHandlers:      preHandlers,
+			topicSelects:     topicSelects,
+			npcNames:         shopIdx.NpcNames,
+			npcLocations:     shopIdx.NpcLocations,
+			levelLocations:   shopIdx.LevelLocations,
+			territoryTypes:   territoryTypes,
+			maps:             maps,
+			placeNames:       placeNames,
+			questByID:        questIdx.questByID,
+			dutyByID:         dutyIdx.dutyByID,
+			achievementByID:  achievementByID,
+			fates:            fates,
+			cardToItem:       ttCardToItem,
+			itemSummaryByID:  itemSummaryByID,
+		})
+	}()
+	phase4WG.Wait()
+
 	var iconIdx iconIndices
 	iconsReady := true
 	if !in.skipIcons {
@@ -2282,6 +2518,9 @@ func loadGameDataStoreCore(in coreStoreLoadInput) (*Store, error) {
 				quests:          questIdx.quests,
 				leves:           leveIdx.leves,
 				duties:          dutyIdx.duties,
+				mounts:          mountIdx.mounts,
+				companions:      companionIdx.companions,
+				tripleTriad:     tripleTriadIdx.cards,
 			})
 		}
 	}
@@ -2395,6 +2634,11 @@ func loadGameDataStoreCore(in coreStoreLoadInput) (*Store, error) {
 			gfateTypes:                   gfateTypes,
 			cutscenes:                    cutscenes,
 			eventSystemDefines:           eventSystemDefines,
+			mountActions:                 mountActions,
+			ttCardResidents:              ttCardResidents,
+			ttCardRarities:               ttCardRarities,
+			ttCardObtains:                ttCardObtains,
+			tripleTriads:                 tripleTriads,
 		}
 	}
 
@@ -2448,6 +2692,25 @@ func loadGameDataStoreCore(in coreStoreLoadInput) (*Store, error) {
 			grandCompanies:             grandCompanies,
 			exVersions:                 exVersions,
 			mounts:                     mounts,
+			mountsCn:                   mountsCn,
+			mountsEn:                   mountsEn,
+			mountsJa:                   mountsJa,
+			mountTransients:            mountTransients,
+			companions:                 companions,
+			companionsCn:               companionsCn,
+			companionsEn:               companionsEn,
+			companionsJa:               companionsJa,
+			companionTransients:        companionTransients,
+			companionMoves:             companionMoves,
+			minionRaces:                minionRaces,
+			minionSkillTypes:           minionSkillTypes,
+			ttCards:                    ttCards,
+			ttCardsCn:                  ttCardsCn,
+			ttCardsEn:                  ttCardsEn,
+			ttCardsJa:                  ttCardsJa,
+			ttCardTypes:                ttCardTypes,
+			ttRules:                    ttRules,
+			addons:                     addons,
 			actions:                    actions,
 			emotes:                     emotes,
 			generalActions:             generalActions,
@@ -2584,6 +2847,18 @@ func loadGameDataStoreCore(in coreStoreLoadInput) (*Store, error) {
 		DutyTypeList:                   dutyIdx.typeList,
 		DutyExpansionList:              dutyIdx.expList,
 		InstanceContentToCFC:           dutyIdx.icToCFCMap,
+		Mounts:                         mountIdx.mounts,
+		MountByID:                      mountIdx.mountByID,
+		MountByItemID:                  mountIdx.mountByItem,
+		Companions:                     companionIdx.companions,
+		CompanionByID:                  companionIdx.companionByID,
+		CompanionByItemID:              companionIdx.companionByItem,
+		CompanionRaceList:              companionIdx.raceList,
+		CompanionBehaviorList:          companionIdx.behaviorList,
+		TripleTriadCards:               tripleTriadIdx.cards,
+		TripleTriadCardByID:            tripleTriadIdx.cardByID,
+		TripleTriadCardByItem:          tripleTriadIdx.cardByItem,
+		TripleTriadCardTypes:           tripleTriadIdx.typeList,
 		Music:                          musicIdx.music,
 		BGMs:                           musicIdx.bgms,
 		Orchestrions:                   musicIdx.orchestrions,

@@ -174,6 +174,15 @@ type DiffSummary struct {
 	AddedDuties               int  `json:"addedDuties"`
 	ModifiedDuties            int  `json:"modifiedDuties"`
 	RemovedDuties             int  `json:"removedDuties"`
+	AddedMounts               int  `json:"addedMounts"`
+	ModifiedMounts            int  `json:"modifiedMounts"`
+	RemovedMounts             int  `json:"removedMounts"`
+	AddedCompanions           int  `json:"addedCompanions"`
+	ModifiedCompanions        int  `json:"modifiedCompanions"`
+	RemovedCompanions         int  `json:"removedCompanions"`
+	AddedTripleTriadCards     int  `json:"addedTripleTriadCards"`
+	ModifiedTripleTriadCards  int  `json:"modifiedTripleTriadCards"`
+	RemovedTripleTriadCards   int  `json:"removedTripleTriadCards"`
 	AddedBGMs                 int  `json:"addedBgms"`
 	ModifiedBGMs              int  `json:"modifiedBgms"`
 	RemovedBGMs               int  `json:"removedBgms"`
@@ -352,16 +361,71 @@ type compactDutyRecord struct {
 	BGMSummary            string
 }
 
+type compactMountRecord struct {
+	ID             int
+	NameCn         string
+	NameEn         string
+	NameJa         string
+	IconID         int
+	Seats          int
+	IsAirborne     bool
+	RideBGMSummary string
+	ActionSummary  string
+	ItemID         int
+	ItemName       string
+	Description    string
+}
+
+type compactCompanionRecord struct {
+	ID               int
+	NameCn           string
+	NameEn           string
+	NameJa           string
+	IconID           int
+	RaceName         string
+	BehaviorName     string
+	Cost             int
+	HP               int
+	Attack           int
+	Defense          int
+	Speed            int
+	SkillSummary     string
+	StrengthsSummary string
+	ItemID           int
+	ItemName         string
+}
+
+type compactTripleTriadCardRecord struct {
+	ID                 int
+	NameCn             string
+	NameEn             string
+	NameJa             string
+	IconID             int
+	CardNumberLabel    string
+	Rarity             int
+	CardTypeName       string
+	Top                int
+	Right              int
+	Bottom             int
+	Left               int
+	SaleValue          int
+	AcquisitionSummary string
+	OpponentsSummary   string
+}
+
 type snapshotPayload struct {
-	Meta         VersionBackupMeta
-	RecipeCount  int
-	Items        []compactItemRecord
-	Quests       []compactQuestRecord
-	Leves        []compactLeveRecord
-	Achievements []compactAchievementRecord
-	Duties       []compactDutyRecord
-	BGMs         []compactBGMRecord
-	Icons        []compactIconRecord
+	Meta             VersionBackupMeta
+	RecipeCount      int
+	Items            []compactItemRecord
+	Quests           []compactQuestRecord
+	Leves            []compactLeveRecord
+	Achievements     []compactAchievementRecord
+	Duties           []compactDutyRecord
+	Mounts           []compactMountRecord
+	Companions       []compactCompanionRecord
+	TripleTriadCards []compactTripleTriadCardRecord
+	BGMs             []compactBGMRecord
+	Icons            []compactIconRecord
 }
 
 type parsedSnapCacheEntry struct {
@@ -1460,6 +1524,9 @@ func (s *Service) compareVersions(query VersionDiffQuery, paginate bool) (Versio
 	allEntries = append(allEntries, diffLeves(lang, fromSnap, toSnap, &summary)...)
 	allEntries = append(allEntries, diffAchievements(lang, fromSnap, toSnap, &summary)...)
 	allEntries = append(allEntries, diffDuties(lang, fromSnap, toSnap, &summary)...)
+	allEntries = append(allEntries, diffMounts(lang, fromSnap, toSnap, &summary)...)
+	allEntries = append(allEntries, diffCompanions(lang, fromSnap, toSnap, &summary)...)
+	allEntries = append(allEntries, diffTripleTriadCards(lang, fromSnap, toSnap, &summary)...)
 	allEntries = append(allEntries, diffBGMs(lang, fromSnap, toSnap, &summary)...)
 	iconEntries := diffIcons(lang, fromSnap, toSnap, &summary)
 	if needIcons {
@@ -2354,6 +2421,404 @@ func diffSingleDuty(lang i18n.Lang, before, after compactDutyRecord) []ItemField
 	return changes
 }
 
+func diffMounts(lang i18n.Lang, fromSnap, toSnap *snapshotPayload, summary *DiffSummary) []DiffItemEntry {
+	if len(fromSnap.Mounts) == 0 && len(toSnap.Mounts) == 0 {
+		return nil
+	}
+	fromMap := make(map[int]compactMountRecord, len(fromSnap.Mounts))
+	for _, m := range fromSnap.Mounts {
+		fromMap[m.ID] = m
+	}
+	toMap := make(map[int]compactMountRecord, len(toSnap.Mounts))
+	for _, m := range toSnap.Mounts {
+		toMap[m.ID] = m
+	}
+
+	noneStr := i18n.T(lang, "common.none")
+	catLbl := i18n.T(lang, "backup.mount_cat")
+	var entries []DiffItemEntry
+	for _, toM := range toSnap.Mounts {
+		fromM, exists := fromMap[toM.ID]
+		if !exists {
+			summary.AddedMounts++
+			parts := []string{i18n.Tf(lang, "backup.mount_seats_val", "count", strconv.Itoa(toM.Seats))}
+			if toM.RideBGMSummary != "" {
+				parts = append(parts, toM.RideBGMSummary)
+			}
+			if toM.ItemName != "" {
+				parts = append(parts, toM.ItemName)
+			}
+			entries = append(entries, DiffItemEntry{
+				ID:           toM.ID,
+				EntityType:   "mount",
+				ChangeType:   "added",
+				NameCn:       toM.NameCn,
+				NameEn:       toM.NameEn,
+				NameJa:       toM.NameJa,
+				IconID:       toM.IconID,
+				CategoryName: catLbl,
+				RewardItemID: toM.ItemID,
+				Changes: []ItemFieldChange{{
+					Field:  "mount",
+					Label:  i18n.T(lang, "backup.mount_added"),
+					Before: noneStr,
+					After:  strings.Join(parts, " · "),
+				}},
+			})
+			continue
+		}
+		if changes := diffSingleMount(lang, fromM, toM); len(changes) > 0 {
+			summary.ModifiedMounts++
+			entries = append(entries, DiffItemEntry{
+				ID:           toM.ID,
+				EntityType:   "mount",
+				ChangeType:   "modified",
+				NameCn:       toM.NameCn,
+				NameEn:       toM.NameEn,
+				NameJa:       toM.NameJa,
+				IconID:       toM.IconID,
+				CategoryName: catLbl,
+				RewardItemID: toM.ItemID,
+				Changes:      changes,
+			})
+		}
+	}
+
+	for _, fromM := range fromSnap.Mounts {
+		if _, exists := toMap[fromM.ID]; !exists {
+			summary.RemovedMounts++
+			entries = append(entries, DiffItemEntry{
+				ID:           fromM.ID,
+				EntityType:   "mount",
+				ChangeType:   "removed",
+				NameCn:       fromM.NameCn,
+				NameEn:       fromM.NameEn,
+				NameJa:       fromM.NameJa,
+				IconID:       fromM.IconID,
+				CategoryName: catLbl,
+				Changes: []ItemFieldChange{{
+					Field:  "mount",
+					Label:  i18n.T(lang, "backup.mount_removed"),
+					Before: i18n.Tf(lang, "backup.mount_seats_val", "count", strconv.Itoa(fromM.Seats)),
+					After:  i18n.T(lang, "diff.change_removed"),
+				}},
+			})
+		}
+	}
+	return entries
+}
+
+func diffSingleMount(lang i18n.Lang, before, after compactMountRecord) []ItemFieldChange {
+	var changes []ItemFieldChange
+	noneStr := i18n.T(lang, "common.none")
+	if before.NameCn != after.NameCn {
+		changes = append(changes, ItemFieldChange{Field: "nameCn", Label: i18n.T(lang, "backup.mount_field_name"), Before: before.NameCn, After: after.NameCn})
+	}
+	if before.Seats != after.Seats {
+		changes = append(changes, ItemFieldChange{
+			Field:  "seats",
+			Label:  i18n.T(lang, "backup.mount_field_seats"),
+			Before: i18n.Tf(lang, "backup.mount_seats_val", "count", strconv.Itoa(before.Seats)),
+			After:  i18n.Tf(lang, "backup.mount_seats_val", "count", strconv.Itoa(after.Seats)),
+		})
+	}
+	if before.IsAirborne != after.IsAirborne {
+		y, n := i18n.T(lang, "backup.duty_yes"), i18n.T(lang, "backup.duty_no")
+		changes = append(changes, ItemFieldChange{Field: "airborne", Label: i18n.T(lang, "backup.mount_field_airborne"), Before: boolLabel(before.IsAirborne, y, n), After: boolLabel(after.IsAirborne, y, n)})
+	}
+	if before.RideBGMSummary != after.RideBGMSummary {
+		changes = append(changes, ItemFieldChange{Field: "bgm", Label: i18n.T(lang, "backup.mount_field_bgm"), Before: nonEmptyOr(before.RideBGMSummary, noneStr), After: nonEmptyOr(after.RideBGMSummary, noneStr)})
+	}
+	if before.ActionSummary != after.ActionSummary {
+		changes = append(changes, ItemFieldChange{Field: "actions", Label: i18n.T(lang, "backup.mount_field_actions"), Before: nonEmptyOr(before.ActionSummary, noneStr), After: nonEmptyOr(after.ActionSummary, noneStr)})
+	}
+	if before.ItemName != after.ItemName {
+		changes = append(changes, ItemFieldChange{Field: "item", Label: i18n.T(lang, "backup.mount_field_item"), Before: nonEmptyOr(before.ItemName, noneStr), After: nonEmptyOr(after.ItemName, noneStr)})
+	}
+	return changes
+}
+
+func companionCategoryLabel(lang i18n.Lang, c compactCompanionRecord) string {
+	if c.RaceName != "" {
+		return i18n.Tf(lang, "backup.companion_cat_race", "race", c.RaceName)
+	}
+	return i18n.T(lang, "backup.companion_cat")
+}
+
+func formatCompanionStatsDiff(c compactCompanionRecord) string {
+	return fmt.Sprintf("Cost %d · HP %d · ATK %d · DEF %d · SPD %d", c.Cost, c.HP, c.Attack, c.Defense, c.Speed)
+}
+
+func diffCompanions(lang i18n.Lang, fromSnap, toSnap *snapshotPayload, summary *DiffSummary) []DiffItemEntry {
+	if len(fromSnap.Companions) == 0 && len(toSnap.Companions) == 0 {
+		return nil
+	}
+	fromMap := make(map[int]compactCompanionRecord, len(fromSnap.Companions))
+	for _, c := range fromSnap.Companions {
+		fromMap[c.ID] = c
+	}
+	toMap := make(map[int]compactCompanionRecord, len(toSnap.Companions))
+	for _, c := range toSnap.Companions {
+		toMap[c.ID] = c
+	}
+
+	noneStr := i18n.T(lang, "common.none")
+	var entries []DiffItemEntry
+	for _, toC := range toSnap.Companions {
+		fromC, exists := fromMap[toC.ID]
+		if !exists {
+			summary.AddedCompanions++
+			var parts []string
+			if toC.RaceName != "" {
+				parts = append(parts, toC.RaceName)
+			}
+			if toC.BehaviorName != "" {
+				parts = append(parts, toC.BehaviorName)
+			}
+			if toC.Cost > 0 || toC.HP > 0 {
+				parts = append(parts, fmt.Sprintf("Cost %d / HP %d", toC.Cost, toC.HP))
+			}
+			entries = append(entries, DiffItemEntry{
+				ID:           toC.ID,
+				EntityType:   "companion",
+				ChangeType:   "added",
+				NameCn:       toC.NameCn,
+				NameEn:       toC.NameEn,
+				NameJa:       toC.NameJa,
+				IconID:       toC.IconID,
+				CategoryName: companionCategoryLabel(lang, toC),
+				RewardItemID: toC.ItemID,
+				Changes: []ItemFieldChange{{
+					Field:  "companion",
+					Label:  i18n.T(lang, "backup.companion_added"),
+					Before: noneStr,
+					After:  nonEmptyOr(strings.Join(parts, " · "), toC.NameCn),
+				}},
+			})
+			continue
+		}
+		if changes := diffSingleCompanion(lang, fromC, toC); len(changes) > 0 {
+			summary.ModifiedCompanions++
+			entries = append(entries, DiffItemEntry{
+				ID:           toC.ID,
+				EntityType:   "companion",
+				ChangeType:   "modified",
+				NameCn:       toC.NameCn,
+				NameEn:       toC.NameEn,
+				NameJa:       toC.NameJa,
+				IconID:       toC.IconID,
+				CategoryName: companionCategoryLabel(lang, toC),
+				RewardItemID: toC.ItemID,
+				Changes:      changes,
+			})
+		}
+	}
+
+	for _, fromC := range fromSnap.Companions {
+		if _, exists := toMap[fromC.ID]; !exists {
+			summary.RemovedCompanions++
+			entries = append(entries, DiffItemEntry{
+				ID:           fromC.ID,
+				EntityType:   "companion",
+				ChangeType:   "removed",
+				NameCn:       fromC.NameCn,
+				NameEn:       fromC.NameEn,
+				NameJa:       fromC.NameJa,
+				IconID:       fromC.IconID,
+				CategoryName: companionCategoryLabel(lang, fromC),
+				Changes: []ItemFieldChange{{
+					Field:  "companion",
+					Label:  i18n.T(lang, "backup.companion_removed"),
+					Before: nonEmptyOr(fromC.RaceName, fromC.NameCn),
+					After:  i18n.T(lang, "diff.change_removed"),
+				}},
+			})
+		}
+	}
+	return entries
+}
+
+func diffSingleCompanion(lang i18n.Lang, before, after compactCompanionRecord) []ItemFieldChange {
+	var changes []ItemFieldChange
+	noneStr := i18n.T(lang, "common.none")
+	if before.NameCn != after.NameCn {
+		changes = append(changes, ItemFieldChange{Field: "nameCn", Label: i18n.T(lang, "backup.companion_field_name"), Before: before.NameCn, After: after.NameCn})
+	}
+	if before.RaceName != after.RaceName {
+		changes = append(changes, ItemFieldChange{Field: "race", Label: i18n.T(lang, "backup.companion_field_race"), Before: nonEmptyOr(before.RaceName, noneStr), After: nonEmptyOr(after.RaceName, noneStr)})
+	}
+	if before.BehaviorName != after.BehaviorName {
+		changes = append(changes, ItemFieldChange{Field: "behavior", Label: i18n.T(lang, "backup.companion_field_behavior"), Before: nonEmptyOr(before.BehaviorName, noneStr), After: nonEmptyOr(after.BehaviorName, noneStr)})
+	}
+	if before.Cost != after.Cost || before.HP != after.HP || before.Attack != after.Attack || before.Defense != after.Defense || before.Speed != after.Speed {
+		changes = append(changes, ItemFieldChange{
+			Field:  "stats",
+			Label:  i18n.T(lang, "backup.companion_field_stats"),
+			Before: formatCompanionStatsDiff(before),
+			After:  formatCompanionStatsDiff(after),
+		})
+	}
+	if before.SkillSummary != after.SkillSummary {
+		changes = append(changes, ItemFieldChange{Field: "skill", Label: i18n.T(lang, "backup.companion_field_skill"), Before: nonEmptyOr(before.SkillSummary, noneStr), After: nonEmptyOr(after.SkillSummary, noneStr)})
+	}
+	if before.StrengthsSummary != after.StrengthsSummary {
+		changes = append(changes, ItemFieldChange{Field: "strengths", Label: i18n.T(lang, "backup.companion_field_strengths"), Before: nonEmptyOr(before.StrengthsSummary, noneStr), After: nonEmptyOr(after.StrengthsSummary, noneStr)})
+	}
+	if before.ItemName != after.ItemName {
+		changes = append(changes, ItemFieldChange{Field: "item", Label: i18n.T(lang, "backup.companion_field_item"), Before: nonEmptyOr(before.ItemName, noneStr), After: nonEmptyOr(after.ItemName, noneStr)})
+	}
+	return changes
+}
+
+func tripleTriadCategoryLabel(lang i18n.Lang, c compactTripleTriadCardRecord) string {
+	rarityTxt := i18n.Tf(lang, "backup.tt_rarity_val", "stars", strconv.Itoa(c.Rarity))
+	if c.CardTypeName != "" {
+		return fmt.Sprintf("%s · %s", rarityTxt, c.CardTypeName)
+	}
+	return rarityTxt
+}
+
+func formatTripleTriadSides(c compactTripleTriadCardRecord) string {
+	return fmt.Sprintf("%s/%s/%s/%s",
+		gamedata.FormatTripleTriadValue(c.Top),
+		gamedata.FormatTripleTriadValue(c.Right),
+		gamedata.FormatTripleTriadValue(c.Bottom),
+		gamedata.FormatTripleTriadValue(c.Left),
+	)
+}
+
+func diffTripleTriadCards(lang i18n.Lang, fromSnap, toSnap *snapshotPayload, summary *DiffSummary) []DiffItemEntry {
+	if len(fromSnap.TripleTriadCards) == 0 && len(toSnap.TripleTriadCards) == 0 {
+		return nil
+	}
+	fromMap := make(map[int]compactTripleTriadCardRecord, len(fromSnap.TripleTriadCards))
+	for _, c := range fromSnap.TripleTriadCards {
+		fromMap[c.ID] = c
+	}
+	toMap := make(map[int]compactTripleTriadCardRecord, len(toSnap.TripleTriadCards))
+	for _, c := range toSnap.TripleTriadCards {
+		toMap[c.ID] = c
+	}
+
+	noneStr := i18n.T(lang, "common.none")
+	var entries []DiffItemEntry
+	for _, toC := range toSnap.TripleTriadCards {
+		fromC, exists := fromMap[toC.ID]
+		if !exists {
+			summary.AddedTripleTriadCards++
+			parts := []string{
+				i18n.Tf(lang, "backup.tt_rarity_val", "stars", strconv.Itoa(toC.Rarity)),
+				formatTripleTriadSides(toC),
+			}
+			if toC.CardTypeName != "" {
+				parts = append(parts, toC.CardTypeName)
+			}
+			if toC.SaleValue > 0 {
+				parts = append(parts, fmt.Sprintf("%d MGP", toC.SaleValue))
+			}
+			entries = append(entries, DiffItemEntry{
+				ID:           toC.ID,
+				EntityType:   "tripletriad",
+				ChangeType:   "added",
+				NameCn:       toC.NameCn,
+				NameEn:       toC.NameEn,
+				NameJa:       toC.NameJa,
+				IconID:       toC.IconID,
+				ItemLevel:    toC.Rarity,
+				CategoryName: tripleTriadCategoryLabel(lang, toC),
+				Changes: []ItemFieldChange{{
+					Field:  "tripletriad",
+					Label:  i18n.T(lang, "backup.tt_added"),
+					Before: noneStr,
+					After:  strings.Join(parts, " · "),
+				}},
+			})
+			continue
+		}
+		if changes := diffSingleTripleTriadCard(lang, fromC, toC); len(changes) > 0 {
+			summary.ModifiedTripleTriadCards++
+			entries = append(entries, DiffItemEntry{
+				ID:           toC.ID,
+				EntityType:   "tripletriad",
+				ChangeType:   "modified",
+				NameCn:       toC.NameCn,
+				NameEn:       toC.NameEn,
+				NameJa:       toC.NameJa,
+				IconID:       toC.IconID,
+				ItemLevel:    toC.Rarity,
+				CategoryName: tripleTriadCategoryLabel(lang, toC),
+				Changes:      changes,
+			})
+		}
+	}
+
+	for _, fromC := range fromSnap.TripleTriadCards {
+		if _, exists := toMap[fromC.ID]; !exists {
+			summary.RemovedTripleTriadCards++
+			entries = append(entries, DiffItemEntry{
+				ID:           fromC.ID,
+				EntityType:   "tripletriad",
+				ChangeType:   "removed",
+				NameCn:       fromC.NameCn,
+				NameEn:       fromC.NameEn,
+				NameJa:       fromC.NameJa,
+				IconID:       fromC.IconID,
+				ItemLevel:    fromC.Rarity,
+				CategoryName: tripleTriadCategoryLabel(lang, fromC),
+				Changes: []ItemFieldChange{{
+					Field:  "tripletriad",
+					Label:  i18n.T(lang, "backup.tt_removed"),
+					Before: i18n.Tf(lang, "backup.tt_rarity_val", "stars", strconv.Itoa(fromC.Rarity)),
+					After:  i18n.T(lang, "diff.change_removed"),
+				}},
+			})
+		}
+	}
+	return entries
+}
+
+func diffSingleTripleTriadCard(lang i18n.Lang, before, after compactTripleTriadCardRecord) []ItemFieldChange {
+	var changes []ItemFieldChange
+	noneStr := i18n.T(lang, "common.none")
+	if before.NameCn != after.NameCn {
+		changes = append(changes, ItemFieldChange{Field: "nameCn", Label: i18n.T(lang, "backup.tt_field_name"), Before: before.NameCn, After: after.NameCn})
+	}
+	if before.Rarity != after.Rarity {
+		changes = append(changes, ItemFieldChange{
+			Field:  "rarity",
+			Label:  i18n.T(lang, "backup.tt_field_rarity"),
+			Before: i18n.Tf(lang, "backup.tt_rarity_val", "stars", strconv.Itoa(before.Rarity)),
+			After:  i18n.Tf(lang, "backup.tt_rarity_val", "stars", strconv.Itoa(after.Rarity)),
+		})
+	}
+	if before.CardTypeName != after.CardTypeName {
+		changes = append(changes, ItemFieldChange{Field: "cardType", Label: i18n.T(lang, "backup.tt_field_type"), Before: nonEmptyOr(before.CardTypeName, noneStr), After: nonEmptyOr(after.CardTypeName, noneStr)})
+	}
+	if before.Top != after.Top || before.Right != after.Right || before.Bottom != after.Bottom || before.Left != after.Left {
+		changes = append(changes, ItemFieldChange{
+			Field:  "sides",
+			Label:  i18n.T(lang, "backup.tt_field_sides"),
+			Before: formatTripleTriadSides(before),
+			After:  formatTripleTriadSides(after),
+		})
+	}
+	if before.SaleValue != after.SaleValue {
+		changes = append(changes, ItemFieldChange{
+			Field:  "saleValue",
+			Label:  i18n.T(lang, "backup.tt_field_sale"),
+			Before: fmt.Sprintf("%d MGP", before.SaleValue),
+			After:  fmt.Sprintf("%d MGP", after.SaleValue),
+		})
+	}
+	if before.AcquisitionSummary != after.AcquisitionSummary {
+		changes = append(changes, ItemFieldChange{Field: "acquisition", Label: i18n.T(lang, "backup.tt_field_acquisition"), Before: nonEmptyOr(before.AcquisitionSummary, noneStr), After: nonEmptyOr(after.AcquisitionSummary, noneStr)})
+	}
+	if before.OpponentsSummary != after.OpponentsSummary {
+		changes = append(changes, ItemFieldChange{Field: "opponents", Label: i18n.T(lang, "backup.tt_field_opponents"), Before: nonEmptyOr(before.OpponentsSummary, noneStr), After: nonEmptyOr(after.OpponentsSummary, noneStr)})
+	}
+	return changes
+}
+
 func bgmCategoryLabel(lang i18n.Lang, b compactBGMRecord) string {
 	if b.ExpansionName != "" {
 		return i18n.Tf(lang, "backup.bgm_cat_exp", "exp", b.ExpansionName)
@@ -2966,6 +3431,117 @@ func buildPayloadFromStore(
 		})
 	}
 
+	mounts := make([]compactMountRecord, 0, len(store.Mounts))
+	for _, m := range store.Mounts {
+		bgmSum := ""
+		if m.RideBGM != nil {
+			bgmSum = fmt.Sprintf("%s(#%d)", m.RideBGM.Title, m.RideBGM.BGMID)
+		}
+		var actNames []string
+		for _, act := range m.Actions {
+			if act.Name != "" {
+				actNames = append(actNames, act.Name)
+			}
+		}
+		mounts = append(mounts, compactMountRecord{
+			ID:             m.ID,
+			NameCn:         m.NameCn,
+			NameEn:         m.NameEn,
+			NameJa:         m.NameJa,
+			IconID:         m.IconID,
+			Seats:          m.Seats,
+			IsAirborne:     m.IsAirborne,
+			RideBGMSummary: bgmSum,
+			ActionSummary:  strings.Join(actNames, ", "),
+			ItemID:         m.ItemID,
+			ItemName:       m.ItemName,
+			Description:    m.Description,
+		})
+	}
+
+	companions := make([]compactCompanionRecord, 0, len(store.Companions))
+	for _, c := range store.Companions {
+		skillSum := c.SpecialActionName
+		if skillSum != "" && c.SkillTypeName != "" {
+			skillSum = fmt.Sprintf("%s (%s, %d)", skillSum, c.SkillTypeName, c.SkillCost)
+		} else if skillSum != "" && c.SkillCost > 0 {
+			skillSum = fmt.Sprintf("%s (%d)", skillSum, c.SkillCost)
+		}
+		var strs []string
+		if c.HasAreaAttack {
+			strs = append(strs, i18n.T(lang, "companions.tag_aoe"))
+		}
+		if c.StrengthGate {
+			strs = append(strs, i18n.T(lang, "companions.str_gate"))
+		}
+		if c.StrengthEye {
+			strs = append(strs, i18n.T(lang, "companions.str_eye"))
+		}
+		if c.StrengthShield {
+			strs = append(strs, i18n.T(lang, "companions.str_shield"))
+		}
+		if c.StrengthArcana {
+			strs = append(strs, i18n.T(lang, "companions.str_arcana"))
+		}
+		companions = append(companions, compactCompanionRecord{
+			ID:               c.ID,
+			NameCn:           c.NameCn,
+			NameEn:           c.NameEn,
+			NameJa:           c.NameJa,
+			IconID:           c.IconID,
+			RaceName:         c.RaceName,
+			BehaviorName:     c.BehaviorName,
+			Cost:             c.Cost,
+			HP:               c.HP,
+			Attack:           c.Attack,
+			Defense:          c.Defense,
+			Speed:            c.Speed,
+			SkillSummary:     skillSum,
+			StrengthsSummary: strings.Join(strs, ", "),
+			ItemID:           c.ItemID,
+			ItemName:         c.ItemName,
+		})
+	}
+
+	ttCards := make([]compactTripleTriadCardRecord, 0, len(store.TripleTriadCards))
+	for _, card := range store.TripleTriadCards {
+		acqSum := card.AcquisitionLabel
+		if card.AcquisitionTargetName != "" {
+			if acqSum != "" {
+				acqSum += ": " + card.AcquisitionTargetName
+			} else {
+				acqSum = card.AcquisitionTargetName
+			}
+		}
+		var oppNames []string
+		for _, o := range card.Opponents {
+			if o.NpcName != "" {
+				oppNames = append(oppNames, o.NpcName)
+			}
+		}
+		cardIcon := card.PortraitIconID
+		if cardIcon <= 0 {
+			cardIcon = card.IconID
+		}
+		ttCards = append(ttCards, compactTripleTriadCardRecord{
+			ID:                 card.ID,
+			NameCn:             card.NameCn,
+			NameEn:             card.NameEn,
+			NameJa:             card.NameJa,
+			IconID:             cardIcon,
+			CardNumberLabel:    card.CardNumberLabel,
+			Rarity:             card.Rarity,
+			CardTypeName:       card.CardTypeName,
+			Top:                card.Top,
+			Right:              card.Right,
+			Bottom:             card.Bottom,
+			Left:               card.Left,
+			SaleValue:          card.SaleValue,
+			AcquisitionSummary: acqSum,
+			OpponentsSummary:   strings.Join(oppNames, ", "),
+		})
+	}
+
 	bgms := make([]compactBGMRecord, 0, len(store.BGMs))
 	if len(store.BGMs) > 0 {
 		var digests map[int]gamedata.BGMDigest
@@ -3000,14 +3576,17 @@ func buildPayloadFromStore(
 	}
 
 	return &snapshotPayload{
-		Meta:         meta,
-		RecipeCount:  len(store.Recipes),
-		Items:        items,
-		Quests:       quests,
-		Leves:        leves,
-		Achievements: achs,
-		Duties:       duties,
-		BGMs:         bgms,
-		Icons:        icons,
+		Meta:             meta,
+		RecipeCount:      len(store.Recipes),
+		Items:            items,
+		Quests:           quests,
+		Leves:            leves,
+		Achievements:     achs,
+		Duties:           duties,
+		Mounts:           mounts,
+		Companions:       companions,
+		TripleTriadCards: ttCards,
+		BGMs:             bgms,
+		Icons:            icons,
 	}
 }

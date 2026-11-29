@@ -1164,7 +1164,8 @@ func (a *App) renderMusicUsagesSection(c *ui.Context, keyPrefix string, slot *mu
 				rowKey := fmt.Sprintf("%s-usage-%s-%d-%d", keyPrefix, u.Kind, u.RefID, i)
 				canJumpLeve := u.Kind == "leve" && u.RefID > 0
 				canJumpDuty := u.Kind == "duty" && u.RefID > 0 && a.service != nil && a.service.GetDutyDetail(u.RefID) != nil
-				if canJumpLeve || canJumpDuty {
+				canJumpMount := u.Kind == "mount" && u.RefID > 0 && a.service != nil && a.service.GetMountDetail(u.RefID) != nil
+				if canJumpLeve || canJumpDuty || canJumpMount {
 					btn := ui.ButtonBase(c.Key(rowKey)).
 						FillWidth().Padding(8, 4).Gap(8).Radius(t.radius.md).
 						AlignItems(ui.Center).Cursor(ui.CursorPointer).Transition(colorTransition(motionFast))
@@ -1177,6 +1178,8 @@ func (a *App) renderMusicUsagesSection(c *ui.Context, keyPrefix string, slot *mu
 					if btn.Clicked() {
 						if canJumpDuty {
 							a.inspectDutyFromOtherTab(u.RefID)
+						} else if canJumpMount {
+							a.inspectMountFromOtherTab(u.RefID)
 						} else {
 							a.inspectLeveFromOtherTab(u.RefID)
 						}

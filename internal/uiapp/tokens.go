@@ -1054,10 +1054,10 @@ func kitTooltip(c *ui.Context, anchor ui.Element, text string) {
 	})
 }
 
-// kitSidebarItem 绘制侧边栏导航行（32px 高、圆角 8px、半透明叠加选中态、线面图标切换）。
+// kitSidebarItem 绘制侧边栏导航行（30px 高、圆角 8px、半透明叠加选中态、线面图标切换）。
 func kitSidebarItem(c *ui.Context, key any, icoLine, icoFill *ui.SVG, label, rightMeta string, selected bool, accentDot bool) bool {
 	t := themeOf(c)
-	b := ui.ButtonBase(c.Key(key)).Label(label).FillWidth().Height(32).Padding(0, 10).Radius(t.radius.lg).
+	b := ui.ButtonBase(c.Key(key)).Label(label).FillWidth().Height(30).Padding(0, 10).Radius(t.radius.lg).
 		Justify(ui.SpaceBetween).AlignItems(ui.Center).
 		Cursor(ui.CursorPointer).Transition(colorTransition(motionFast))
 
@@ -1617,6 +1617,21 @@ var (
 	icoDungeon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V7h3v3h3V7h4v3h3V7h3v13"/><path d="M2 20h20"/><path d="M9.5 20v-5a2.5 2.5 0 0 1 5 0v5"/></svg>`))
 
 	icoDungeonFill = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M21 19.25h-.25V7a1 1 0 0 0-1-1H17a1 1 0 0 0-1 1v2h-1.25V7a1 1 0 0 0-1-1h-3.5a1 1 0 0 0-1 1v2H8V7a1 1 0 0 0-1-1H4.25a1 1 0 0 0-1 1v12.25H3a.75.75 0 0 0 0 1.5h6.5v-5.75a2.5 2.5 0 0 1 5 0v5.75H21a.75.75 0 0 0 0-1.5Z"/></svg>`))
+
+	// 坐骑图标：羽翼造型（线框态与填充态）
+	icoMount = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20.2 4.8C15.5 5 10.6 7.8 7.6 12.6L4 20l7.4-3.6c4.8-3 7.6-7.9 8.8-11.6Z"/><path d="M4 20 14.5 9.5"/><path d="M12.5 11.5h4.2"/><path d="M9.5 14.5h4.5"/></svg>`))
+
+	icoMountFill = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M20.66 4.1a.9.9 0 0 0-.75-.25c-4.96.26-10.1 3.2-13.18 8.17L3.16 19.3a.9.9 0 0 0 1.2 1.2l7.28-3.57c4.97-3.08 7.91-8.22 8.17-13.18a.9.9 0 0 0-.15-.65ZM14.8 10.26l-7.2 7.2a.75.75 0 1 1-1.06-1.06l7.2-7.2a.75.75 0 0 1 1.06 1.06Z"/></svg>`))
+
+	// 宠物图标：爪印造型（线框态与填充态）
+	icoCompanion = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="6.5" cy="9.5" r="2"/><circle cx="10.2" cy="6.2" r="2"/><circle cx="14.8" cy="6.2" r="2"/><circle cx="18.2" cy="9.5" r="2"/><path d="M12 11.5c-2.6 0-5.2 2.2-5.2 4.6 0 1.8 1.4 3.1 3.1 3.1 1 0 1.6-.4 2.1-.4s1.1.4 2.1.4c1.7 0 3.1-1.3 3.1-3.1 0-2.4-2.6-4.6-5.2-4.6Z"/></svg>`))
+
+	icoCompanionFill = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><circle cx="6.2" cy="9.6" r="2.2"/><circle cx="10" cy="6" r="2.2"/><circle cx="14.8" cy="6" r="2.2"/><circle cx="18.4" cy="9.6" r="2.2"/><path d="M12 11c-2.9 0-5.8 2.4-5.8 5.1 0 2.1 1.6 3.7 3.7 3.7.95 0 1.55-.38 2.1-.38s1.15.38 2.1.38c2.1 0 3.7-1.6 3.7-3.7 0-2.7-2.9-5.1-5.8-5.1Z"/></svg>`))
+
+	// 幻卡图标：九宫卡牌菱形纹章造型（线框态与填充态）
+	icoTripleTriad = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="4.5" y="3.5" width="13" height="17" rx="2"/><path d="M17.5 6.5h1a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-9"/><polygon points="11 8.5 14 12 11 15.5 8 12"/></svg>`))
+
+	icoTripleTriadFill = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd"><path d="M6.5 2.75h9a2.75 2.75 0 0 1 2.75 2.75v12a2.75 2.75 0 0 1-2.75 2.75h-9A2.75 2.75 0 0 1 3.75 17.5v-12A2.75 2.75 0 0 1 6.5 2.75ZM11 8l3.2 3.5L11 15l-3.2-3.5L11 8Z"/><path d="M19.75 7.5a.75.75 0 0 1 .75.75v10.25A2.75 2.75 0 0 1 17.75 21.25H9.5a.75.75 0 0 1 0-1.5h8.25c.69 0 1.25-.56 1.25-1.25V8.25a.75.75 0 0 1 .75-.75Z"/></svg>`))
 
 	// 列表播放与曲目管理图标
 	icoPlaylist = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="6" x2="15" y2="6"/><line x1="4" y1="11" x2="13" y2="11"/><line x1="4" y1="16" x2="10" y2="16"/><path d="M16 17V9l5-1.2V15"/><circle cx="14" cy="17.5" r="2.2"/></svg>`))

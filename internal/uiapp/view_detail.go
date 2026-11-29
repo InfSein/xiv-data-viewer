@@ -153,6 +153,10 @@ func (a *App) renderItemDetailWithOpts(c *ui.Context, opts itemDetailPaneOpts) {
 						a.renderConsumableSection(c, item, isHQ)
 					}
 
+					if item.UnlocksMountID > 0 || item.UnlocksCompanionID > 0 || item.UnlocksTripleTriadCardID > 0 {
+						a.renderItemUnlocksSection(c, opts.keyPrefix, item)
+					}
+
 					if hasColTurnIn {
 						a.renderCollectableTurnInsSection(c, item.NameCn, item.CollectableTurnIns, onJumpItem)
 					}
@@ -208,6 +212,71 @@ func (a *App) renderItemDetailWithOpts(c *ui.Context, opts itemDetailPaneOpts) {
 					}
 				})
 			})
+		})
+	})
+}
+
+func (a *App) renderItemUnlocksSection(c *ui.Context, keyPrefix string, item *gamedata.ItemDetail) {
+	t := themeOf(c)
+	drawDetailSection(c, a.t("detail.unlocks_section"), "", nil, func() {
+		ui.Column(c).FillWidth().Gap(6).Children(func() {
+			renderUnlockRow := func(key, badge, name string, id, iconID int, fallback *ui.SVG, onClick func()) {
+				btn := kitLinkSurface(c, ui.ButtonBase(c.Key(key)).Label(name).
+					FillWidth().Padding(8, 12).Radius(t.radius.md).
+					Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(10))
+				btn.Children(func() {
+					ui.Row(c).Gap(10).AlignItems(ui.Center).Grow(1).Shrink(1).MinWidth(0).Children(func() {
+						if iconID > 0 {
+							a.drawGameIcon(c, iconID, false, 28, t.radius.md)
+						} else {
+							ui.Box(c).Size(28, 28).Radius(t.radius.md).Background(t.card).Border(hairline, t.border).Center().Shrink(0).Children(func() {
+								ui.Icon(c, fallback).Size(14, 14).TextColor(t.muted)
+							})
+						}
+						drawPill(c, badge, pillNeutral)
+						ui.Text(c, name).FontSize(t.text.sm).FontWeight(500).TextColor(t.foreground).SingleLine().Shrink(1)
+						numTextf(c, "#%d", id).FontSize(t.text.micro).TextColor(t.muted).SingleLine().Shrink(0)
+					})
+					ui.Icon(c, icoArrowRight).Size(12, 12).Shrink(0).TextColor(t.primary)
+				})
+				if btn.Clicked() && onClick != nil {
+					onClick()
+				}
+			}
+
+			if item.UnlocksMountID > 0 && item.UnlocksMountName != "" {
+				renderUnlockRow(
+					fmt.Sprintf("%s-unlock-mount-%d", keyPrefix, item.UnlocksMountID),
+					a.t("detail.unlock_mount"),
+					item.UnlocksMountName,
+					item.UnlocksMountID,
+					item.UnlocksMountIconID,
+					icoMount,
+					func() { a.inspectMountFromOtherTab(item.UnlocksMountID) },
+				)
+			}
+			if item.UnlocksCompanionID > 0 && item.UnlocksCompanionName != "" {
+				renderUnlockRow(
+					fmt.Sprintf("%s-unlock-comp-%d", keyPrefix, item.UnlocksCompanionID),
+					a.t("detail.unlock_companion"),
+					item.UnlocksCompanionName,
+					item.UnlocksCompanionID,
+					item.UnlocksCompanionIconID,
+					icoCompanion,
+					func() { a.inspectCompanionFromOtherTab(item.UnlocksCompanionID) },
+				)
+			}
+			if item.UnlocksTripleTriadCardID > 0 && item.UnlocksTripleTriadCardName != "" {
+				renderUnlockRow(
+					fmt.Sprintf("%s-unlock-tt-%d", keyPrefix, item.UnlocksTripleTriadCardID),
+					a.t("detail.unlock_tripletriad"),
+					item.UnlocksTripleTriadCardName,
+					item.UnlocksTripleTriadCardID,
+					item.UnlocksTripleTriadCardIconID,
+					icoTripleTriad,
+					func() { a.inspectTripleTriadFromOtherTab(item.UnlocksTripleTriadCardID) },
+				)
+			}
 		})
 	})
 }

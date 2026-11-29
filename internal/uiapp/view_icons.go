@@ -924,6 +924,12 @@ func (a *App) iconUsageKindBadge(kind string) (string, pillKind) {
 		return a.t("icons.usage_kind_leve"), pillWarning
 	case "duty":
 		return a.t("icons.usage_kind_duty"), pillAccent
+	case "mount":
+		return a.t("icons.usage_kind_mount"), pillPositive
+	case "companion":
+		return a.t("icons.usage_kind_companion"), pillAccent
+	case "tripletriad":
+		return a.t("icons.usage_kind_tripletriad"), pillWarning
 	default:
 		return kind, pillOutline
 	}
@@ -941,6 +947,12 @@ func (a *App) openIconUsageRef(u gamedata.IconUsageRef) {
 		a.inspectLeveFromOtherTab(u.ID)
 	case "duty":
 		a.inspectDutyFromOtherTab(u.ID)
+	case "mount":
+		a.inspectMountFromOtherTab(u.ID)
+	case "companion":
+		a.inspectCompanionFromOtherTab(u.ID)
+	case "tripletriad":
+		a.inspectTripleTriadFromOtherTab(u.ID)
 	}
 }
 

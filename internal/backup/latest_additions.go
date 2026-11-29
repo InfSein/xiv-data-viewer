@@ -127,17 +127,20 @@ func (s *Service) ComputeLatestAdditions(region string) (*gamedata.LatestPatchAd
 
 	hasIconBaseline := prevSets.hasIcons && iconsReady
 	add := &gamedata.LatestPatchAdditions{
-		PrevPatch:       prevPatch,
-		CurrentPatch:    livePatch,
-		Items:           make(map[int]bool),
-		Quests:          make(map[int]bool),
-		Leves:           make(map[int]bool),
-		Duties:          make(map[int]bool),
-		Achievements:    make(map[int]bool),
-		BGMs:            make(map[int]bool),
-		Orchestrions:    make(map[int]bool),
-		Icons:           make(map[int]bool),
-		HasIconBaseline: hasIconBaseline,
+		PrevPatch:        prevPatch,
+		CurrentPatch:     livePatch,
+		Items:            make(map[int]bool),
+		Quests:           make(map[int]bool),
+		Leves:            make(map[int]bool),
+		Duties:           make(map[int]bool),
+		Mounts:           make(map[int]bool),
+		Companions:       make(map[int]bool),
+		TripleTriadCards: make(map[int]bool),
+		Achievements:     make(map[int]bool),
+		BGMs:             make(map[int]bool),
+		Orchestrions:     make(map[int]bool),
+		Icons:            make(map[int]bool),
+		HasIconBaseline:  hasIconBaseline,
 	}
 
 	if prevSets.hasItems {
@@ -175,6 +178,27 @@ func (s *Service) ComputeLatestAdditions(region string) (*gamedata.LatestPatchAd
 			}
 		}
 	}
+	if prevSets.hasMounts {
+		for _, m := range liveSt.Mounts {
+			if !prevSets.mounts[m.ID] {
+				add.Mounts[m.ID] = true
+			}
+		}
+	}
+	if prevSets.hasCompanions {
+		for _, comp := range liveSt.Companions {
+			if !prevSets.companions[comp.ID] {
+				add.Companions[comp.ID] = true
+			}
+		}
+	}
+	if prevSets.hasTripleTriadCards {
+		for _, card := range liveSt.TripleTriadCards {
+			if !prevSets.tripleTriadCards[card.ID] {
+				add.TripleTriadCards[card.ID] = true
+			}
+		}
+	}
 	if prevSets.hasBGMs {
 		for _, b := range liveSt.BGMs {
 			if !prevSets.bgms[b.ID] {
@@ -206,22 +230,28 @@ func (s *Service) ComputeLatestAdditions(region string) (*gamedata.LatestPatchAd
 }
 
 type prevEntityIDSets struct {
-	items           map[int]bool
-	hasItems        bool
-	quests          map[int]bool
-	hasQuests       bool
-	leves           map[int]bool
-	hasLeves        bool
-	achievements    map[int]bool
-	hasAchievements bool
-	duties          map[int]bool
-	hasDuties       bool
-	bgms            map[int]bool
-	hasBGMs         bool
-	orchestrions    map[int]bool
-	hasOrchestrions bool
-	icons           map[int]bool
-	hasIcons        bool
+	items               map[int]bool
+	hasItems            bool
+	quests              map[int]bool
+	hasQuests           bool
+	leves               map[int]bool
+	hasLeves            bool
+	achievements        map[int]bool
+	hasAchievements     bool
+	duties              map[int]bool
+	hasDuties           bool
+	mounts              map[int]bool
+	hasMounts           bool
+	companions          map[int]bool
+	hasCompanions       bool
+	tripleTriadCards    map[int]bool
+	hasTripleTriadCards bool
+	bgms                map[int]bool
+	hasBGMs             bool
+	orchestrions        map[int]bool
+	hasOrchestrions     bool
+	icons               map[int]bool
+	hasIcons            bool
 }
 
 func (s *Service) loadPrevEntityIDSetsLocked(region, patch string) (prevEntityIDSets, error) {
@@ -266,6 +296,27 @@ func (s *Service) loadPrevEntityIDSetsLocked(region, patch string) (prevEntityID
 					sets.duties[d.ID] = true
 				}
 			}
+			if len(ms.Store.Mounts) > 0 {
+				sets.hasMounts = true
+				sets.mounts = make(map[int]bool, len(ms.Store.Mounts))
+				for _, m := range ms.Store.Mounts {
+					sets.mounts[m.ID] = true
+				}
+			}
+			if len(ms.Store.Companions) > 0 {
+				sets.hasCompanions = true
+				sets.companions = make(map[int]bool, len(ms.Store.Companions))
+				for _, comp := range ms.Store.Companions {
+					sets.companions[comp.ID] = true
+				}
+			}
+			if len(ms.Store.TripleTriadCards) > 0 {
+				sets.hasTripleTriadCards = true
+				sets.tripleTriadCards = make(map[int]bool, len(ms.Store.TripleTriadCards))
+				for _, card := range ms.Store.TripleTriadCards {
+					sets.tripleTriadCards[card.ID] = true
+				}
+			}
 			if len(ms.Store.BGMs) > 0 {
 				sets.hasBGMs = true
 				sets.bgms = make(map[int]bool, len(ms.Store.BGMs))
@@ -307,7 +358,7 @@ func (s *Service) loadPrevEntityIDSetsLocked(region, patch string) (prevEntityID
 	}
 
 	var wg sync.WaitGroup
-	wg.Add(8)
+	wg.Add(11)
 
 	go func() {
 		defer wg.Done()
@@ -404,6 +455,48 @@ func (s *Service) loadPrevEntityIDSetsLocked(region, patch string) (prevEntityID
 			}
 			sets.duties = m
 			sets.hasDuties = len(m) > 0
+		}
+	}()
+
+	go func() {
+		defer wg.Done()
+		if sh := loadSchemaNameSheet(arch, schemasFS, "Mount", exdLang, "Singular"); sh != nil {
+			m := make(map[int]bool, len(sh.Rows))
+			for id, row := range sh.Rows {
+				if id > 0 && strings.TrimSpace(sh.Str(row, "Singular")) != "" {
+					m[id] = true
+				}
+			}
+			sets.mounts = m
+			sets.hasMounts = len(m) > 0
+		}
+	}()
+
+	go func() {
+		defer wg.Done()
+		if sh := loadSchemaNameSheet(arch, schemasFS, "Companion", exdLang, "Singular"); sh != nil {
+			m := make(map[int]bool, len(sh.Rows))
+			for id, row := range sh.Rows {
+				if id > 0 && strings.TrimSpace(sh.Str(row, "Singular")) != "" {
+					m[id] = true
+				}
+			}
+			sets.companions = m
+			sets.hasCompanions = len(m) > 0
+		}
+	}()
+
+	go func() {
+		defer wg.Done()
+		if sh := loadSchemaNameSheet(arch, schemasFS, "TripleTriadCard", exdLang, "Name"); sh != nil {
+			m := make(map[int]bool, len(sh.Rows))
+			for id, row := range sh.Rows {
+				if id > 0 && strings.TrimSpace(sh.Str(row, "Name")) != "" {
+					m[id] = true
+				}
+			}
+			sets.tripleTriadCards = m
+			sets.hasTripleTriadCards = len(m) > 0
 		}
 	}()
 

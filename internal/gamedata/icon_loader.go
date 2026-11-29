@@ -22,6 +22,9 @@ type iconBuildInput struct {
 	quests          []QuestEntry
 	leves           []LeveEntry
 	duties          []DutyEntry
+	mounts          []MountEntry
+	companions      []CompanionEntry
+	tripleTriad     []TripleTriadCardEntry
 }
 
 type iconIndices struct {
@@ -272,6 +275,17 @@ func buildIconIndex(in iconBuildInput) iconIndices {
 		addUsage(d.IconID, "duty", d.ID, d.NameCn)
 		addUsage(d.ImageID, "duty", d.ID, d.NameCn)
 	}
+	for _, m := range in.mounts {
+		addUsage(m.IconID, "mount", m.ID, m.NameCn)
+		addUsage(m.PortraitIconID, "mount", m.ID, m.NameCn)
+	}
+	for _, comp := range in.companions {
+		addUsage(comp.IconID, "companion", comp.ID, comp.NameCn)
+		addUsage(comp.PortraitIconID, "companion", comp.ID, comp.NameCn)
+	}
+	for _, card := range in.tripleTriad {
+		addUsage(card.PortraitIconID, "tripletriad", card.ID, card.NameCn)
+	}
 
 	return iconIndices{
 		icons:             icons,
@@ -436,6 +450,9 @@ func (s *Store) EnsureIconsLoaded() error {
 		quests:          s.Quests,
 		leves:           s.Leves,
 		duties:          s.Duties,
+		mounts:          s.Mounts,
+		companions:      s.Companions,
+		tripleTriad:     s.TripleTriadCards,
 	})
 
 	s.iconMu.Lock()

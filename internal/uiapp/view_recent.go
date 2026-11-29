@@ -11,12 +11,15 @@ import (
 )
 
 type recentCounts struct {
-	all   int
-	item  int
-	quest int
-	leve  int
-	duty  int
-	music int
+	all         int
+	item        int
+	quest       int
+	leve        int
+	duty        int
+	mount       int
+	companion   int
+	tripletriad int
+	music       int
 }
 
 type resolvedRecentEntry struct {
@@ -163,6 +166,54 @@ func (a *App) resolveHistoryEntry(rec config.HistoryRecord) (resolvedRecentEntry
 			aliases:  []string{d.NameZh, d.NameJa, d.NameEn, d.NameShort, d.ShortCode, d.ContentTypeName, d.UICategoryName, d.PlaceName, d.ExpansionName, sub},
 		}, true
 
+	case config.RecordKindMount:
+		m := a.service.GetMountDetail(rec.ID)
+		if m == nil {
+			return resolvedRecentEntry{}, false
+		}
+		sub := a.formatMountRowSubtitle(*m)
+		return resolvedRecentEntry{
+			kind:     rec.Kind,
+			id:       rec.ID,
+			title:    m.NameCn,
+			subtitle: sub,
+			meta:     a.formatMountRowMeta(*m),
+			iconID:   m.IconID,
+			aliases:  []string{m.NameZh, m.NameJa, m.NameEn, m.ItemName, sub},
+		}, true
+
+	case config.RecordKindCompanion:
+		comp := a.service.GetCompanionDetail(rec.ID)
+		if comp == nil {
+			return resolvedRecentEntry{}, false
+		}
+		sub := a.formatCompanionRowSubtitle(*comp)
+		return resolvedRecentEntry{
+			kind:     rec.Kind,
+			id:       rec.ID,
+			title:    comp.NameCn,
+			subtitle: sub,
+			meta:     formatCompanionRowMeta(*comp),
+			iconID:   comp.IconID,
+			aliases:  []string{comp.NameZh, comp.NameJa, comp.NameEn, comp.RaceName, comp.BehaviorName, comp.ItemName, sub},
+		}, true
+
+	case config.RecordKindTripleTriadCard:
+		card := a.service.GetTripleTriadCardDetail(rec.ID)
+		if card == nil {
+			return resolvedRecentEntry{}, false
+		}
+		sub := a.formatTripleTriadRowSubtitle(*card)
+		return resolvedRecentEntry{
+			kind:     rec.Kind,
+			id:       rec.ID,
+			title:    card.NameCn,
+			subtitle: sub,
+			meta:     formatTripleTriadSidesCompact(*card),
+			iconID:   tripleTriadListIconID(*card),
+			aliases:  []string{card.NameZh, card.NameJa, card.NameEn, card.CardNumberLabel, card.CardTypeName, card.ItemName, sub},
+		}, true
+
 	case config.RecordKindBGM, config.RecordKindOrchestrion:
 		m := a.service.GetMusicDetail(config.MusicKindOfRecord(rec.Kind), rec.ID)
 		if m == nil {
@@ -208,6 +259,12 @@ func (a *App) filteredRecentEntries() ([]resolvedRecentEntry, recentCounts) {
 			counts.leve++
 		case config.RecordKindDuty:
 			counts.duty++
+		case config.RecordKindMount:
+			counts.mount++
+		case config.RecordKindCompanion:
+			counts.companion++
+		case config.RecordKindTripleTriadCard:
+			counts.tripletriad++
 		case config.RecordKindBGM, config.RecordKindOrchestrion:
 			counts.music++
 		}
@@ -258,6 +315,9 @@ func (a *App) selectRecentEntry(kind config.RecordKind, id int) {
 	a.recentQuestCutscenesLoading = false
 	a.recentLeve = nil
 	a.recentDuty = nil
+	a.recentMount = nil
+	a.recentCompanion = nil
+	a.recentTTCard = nil
 	a.recentMusicDetail = nil
 
 	switch kind {
@@ -293,6 +353,15 @@ func (a *App) selectRecentEntry(kind config.RecordKind, id int) {
 	case config.RecordKindDuty:
 		a.recentDuty = a.service.GetDutyDetail(id)
 		a.recentDutyScroll.Y = 0
+	case config.RecordKindMount:
+		a.recentMount = a.service.GetMountDetail(id)
+		a.recentMountScroll.Y = 0
+	case config.RecordKindCompanion:
+		a.recentCompanion = a.service.GetCompanionDetail(id)
+		a.recentCompanionScroll.Y = 0
+	case config.RecordKindTripleTriadCard:
+		a.recentTTCard = a.service.GetTripleTriadCardDetail(id)
+		a.recentTTScroll.Y = 0
 	case config.RecordKindBGM, config.RecordKindOrchestrion:
 		a.recentMusicDetail = a.service.GetMusicDetail(config.MusicKindOfRecord(kind), id)
 		a.recentMusicScroll.Y = 0
@@ -344,6 +413,9 @@ func (a *App) ensureRecentSelection() {
 		a.recentQuestCutscenesLoading = false
 		a.recentLeve = nil
 		a.recentDuty = nil
+		a.recentMount = nil
+		a.recentCompanion = nil
+		a.recentTTCard = nil
 		a.recentMusicDetail = nil
 		a.recentMusicAudioSlot = musicAudioSlot{}
 		return
@@ -368,6 +440,18 @@ func (a *App) ensureRecentSelection() {
 					}
 				case config.RecordKindDuty:
 					if a.recentDuty != nil {
+						return
+					}
+				case config.RecordKindMount:
+					if a.recentMount != nil {
+						return
+					}
+				case config.RecordKindCompanion:
+					if a.recentCompanion != nil {
+						return
+					}
+				case config.RecordKindTripleTriadCard:
+					if a.recentTTCard != nil {
 						return
 					}
 				case config.RecordKindBGM, config.RecordKindOrchestrion:
@@ -412,6 +496,15 @@ func (a *App) refreshRecentAndFavoriteDetails() {
 	if a.favSelectedDutyID > 0 {
 		a.selectFavoriteDuty(a.favSelectedDutyID, false)
 	}
+	if a.favSelectedMountID > 0 {
+		a.selectFavoriteMount(a.favSelectedMountID, false)
+	}
+	if a.favSelectedCompanionID > 0 {
+		a.selectFavoriteCompanion(a.favSelectedCompanionID, false)
+	}
+	if a.favSelectedTTCardID > 0 {
+		a.selectFavoriteTripleTriad(a.favSelectedTTCardID, false)
+	}
 	if a.favMusicDetail != nil {
 		a.selectFavoriteMusic(a.favMusicDetail.Kind, a.favMusicDetail.ID, false)
 	}
@@ -437,6 +530,12 @@ func (a *App) recentKindTag(kind config.RecordKind) (string, pillKind) {
 		return a.t("recent.tag_leve"), pillPositive
 	case config.RecordKindDuty:
 		return a.t("recent.tag_duty"), pillWarning
+	case config.RecordKindMount:
+		return a.t("recent.tag_mount"), pillPositive
+	case config.RecordKindCompanion:
+		return a.t("recent.tag_companion"), pillAccent
+	case config.RecordKindTripleTriadCard:
+		return a.t("recent.tag_tripletriad"), pillWarning
 	case config.RecordKindBGM, config.RecordKindOrchestrion:
 		return a.t("recent.tag_music"), pillAccent
 	default:
@@ -505,6 +604,9 @@ func (a *App) renderRecentListPane(c *ui.Context) {
 				{"quest", a.t("recent.filter_quest"), counts.quest},
 				{"leve", a.t("recent.filter_leve"), counts.leve},
 				{"duty", a.t("recent.filter_duty"), counts.duty},
+				{"mount", a.t("recent.filter_mount"), counts.mount},
+				{"companion", a.t("recent.filter_companion"), counts.companion},
+				{"tripletriad", a.t("recent.filter_tripletriad"), counts.tripletriad},
 				{"music", a.t("recent.filter_music"), counts.music},
 			}
 			ui.Row(c).FillWidth().Gap(4).Wrap().AlignItems(ui.Center).Children(func() {
@@ -665,6 +767,34 @@ func (a *App) renderRecentDetailPane(c *ui.Context) {
 			onJumpQuest:    a.inspectQuestFromOtherTab,
 			onJumpDuty:     a.inspectDutyFromOtherTab,
 			onJumpBGM:      a.inspectBGMFromOtherTab,
+		})
+	case config.RecordKindMount:
+		a.renderMountDetailWithOpts(c, mountDetailPaneOpts{
+			keyPrefix:      "recent-mount",
+			showOpenInMain: true,
+			mount:          a.recentMount,
+			scroll:         &a.recentMountScroll,
+			onJumpItem:     a.inspectItemFromOtherTab,
+			onJumpBGM:      a.inspectBGMFromOtherTab,
+		})
+	case config.RecordKindCompanion:
+		a.renderCompanionDetailWithOpts(c, companionDetailPaneOpts{
+			keyPrefix:      "recent-companion",
+			showOpenInMain: true,
+			companion:      a.recentCompanion,
+			scroll:         &a.recentCompanionScroll,
+			onJumpItem:     a.inspectItemFromOtherTab,
+		})
+	case config.RecordKindTripleTriadCard:
+		a.renderTripleTriadDetailWithOpts(c, tripleTriadDetailPaneOpts{
+			keyPrefix:      "recent-tt",
+			showOpenInMain: true,
+			card:           a.recentTTCard,
+			scroll:         &a.recentTTScroll,
+			onJumpItem:     a.inspectItemFromOtherTab,
+			onJumpQuest:    a.inspectQuestFromOtherTab,
+			onJumpDuty:     a.inspectDutyFromOtherTab,
+			onJumpAch:      a.inspectAchievementFromOtherTab,
 		})
 	case config.RecordKindBGM, config.RecordKindOrchestrion:
 		targetKind := a.recentSelectedKind

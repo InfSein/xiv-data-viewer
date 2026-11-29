@@ -482,6 +482,18 @@ func (s *Service) enrichTextDiffPageLocked(entries []DiffItemEntry, region, toID
 					e.TextJumpKind, e.TextJumpID = "duty", cfcID
 				}
 			}
+		case "mount", "mounttransient":
+			if _, ok := s.store.MountByID[e.ID]; ok {
+				e.TextJumpKind, e.TextJumpID = "mount", e.ID
+			}
+		case "companion", "companiontransient":
+			if _, ok := s.store.CompanionByID[e.ID]; ok {
+				e.TextJumpKind, e.TextJumpID = "companion", e.ID
+			}
+		case "tripletriadcard":
+			if _, ok := s.store.TripleTriadCardByID[e.ID]; ok {
+				e.TextJumpKind, e.TextJumpID = "tripletriad", e.ID
+			}
 		case "bgm":
 			if _, ok := s.store.BGMByID[e.ID]; ok {
 				e.TextJumpKind, e.TextJumpID = "bgm", e.ID

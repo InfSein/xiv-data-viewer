@@ -56,6 +56,9 @@ const (
 	tabLeves
 	tabAchievements
 	tabDuties
+	tabMounts
+	tabCompanions
+	tabTripleTriad
 	tabMusic
 	tabIcons
 	tabRecent
@@ -251,6 +254,36 @@ type App struct {
 	selectedDutyID     int
 	selectedDuty       *gamedata.DutyEntry
 
+	// 坐骑视图状态
+	mountQuery          gamedata.MountSearchQuery
+	mountPageStr        string
+	mountRes            gamedata.MountSearchResponse
+	mountListScroll     ui.ScrollState
+	mountDetailScroll   ui.ScrollState
+	scrollMountListToID int
+	selectedMountID     int
+	selectedMount       *gamedata.MountEntry
+
+	// 宠物视图状态
+	companionQuery          gamedata.CompanionSearchQuery
+	companionPageStr        string
+	companionRes            gamedata.CompanionSearchResponse
+	companionListScroll     ui.ScrollState
+	companionDetailScroll   ui.ScrollState
+	scrollCompanionListToID int
+	selectedCompanionID     int
+	selectedCompanion       *gamedata.CompanionEntry
+
+	// 九宫幻卡视图状态
+	ttQuery          gamedata.TripleTriadCardSearchQuery
+	ttPageStr        string
+	ttRes            gamedata.TripleTriadCardSearchResponse
+	ttListScroll     ui.ScrollState
+	ttDetailScroll   ui.ScrollState
+	scrollTTListToID int
+	selectedTTCardID int
+	selectedTTCard   *gamedata.TripleTriadCardEntry
+
 	// 音乐（游戏 BGM 与管弦乐琴）视图状态
 	musicQuery          gamedata.MusicSearchQuery
 	musicPageStr        string
@@ -361,6 +394,12 @@ type App struct {
 	recentLeveScroll            ui.ScrollState
 	recentDuty                  *gamedata.DutyEntry
 	recentDutyScroll            ui.ScrollState
+	recentMount                 *gamedata.MountEntry
+	recentMountScroll           ui.ScrollState
+	recentCompanion             *gamedata.CompanionEntry
+	recentCompanionScroll       ui.ScrollState
+	recentTTCard                *gamedata.TripleTriadCardEntry
+	recentTTScroll              ui.ScrollState
 	recentMusicDetail           *gamedata.MusicEntry
 	recentMusicScroll           ui.ScrollState
 	recentMusicAudioSlot        musicAudioSlot
@@ -412,6 +451,33 @@ type App struct {
 	favSelectedDutyID        int
 	favDuty                  *gamedata.DutyEntry
 	favDutyDetailScroll      ui.ScrollState
+	favMountQ                string
+	favMountFilter           string // all|flying|multi_seat|with_action|with_bgm
+	favMountPage             int
+	favMountPageStr          string
+	favMountScroll           ui.ScrollState
+	scrollFavMountListToID   int
+	favSelectedMountID       int
+	favMount                 *gamedata.MountEntry
+	favMountDetailScroll     ui.ScrollState
+	favCompanionQ            string
+	favCompanionFilter       string // all|race_1..4|strength_gate..
+	favCompanionPage         int
+	favCompanionPageStr      string
+	favCompanionScroll       ui.ScrollState
+	scrollFavCompanionToID   int
+	favSelectedCompanionID   int
+	favCompanion             *gamedata.CompanionEntry
+	favCompanionDetailScroll ui.ScrollState
+	favTTQ                   string
+	favTTFilter              string // all|star_1..5|ex|with_npc
+	favTTPage                int
+	favTTPageStr             string
+	favTTScroll              ui.ScrollState
+	scrollFavTTListToID      int
+	favSelectedTTCardID      int
+	favTTCard                *gamedata.TripleTriadCardEntry
+	favTTDetailScroll        ui.ScrollState
 	favAchQ                  string
 	favAchFilter             string // all|with_title|with_item
 	favAchPage               int
@@ -604,6 +670,25 @@ func NewApp(appVersion, dataDir string, schemasFS fs.FS) *App {
 			PageSize:    30,
 		},
 		dutyPageStr: "1",
+		mountQuery: gamedata.MountSearchQuery{
+			Filter:   "all",
+			Page:     1,
+			PageSize: 30,
+		},
+		mountPageStr: "1",
+		companionQuery: gamedata.CompanionSearchQuery{
+			Filter:   "all",
+			Page:     1,
+			PageSize: 30,
+		},
+		companionPageStr: "1",
+		ttQuery: gamedata.TripleTriadCardSearchQuery{
+			Filter:     "all",
+			CardTypeID: -1,
+			Page:       1,
+			PageSize:   30,
+		},
+		ttPageStr: "1",
 		musicQuery: gamedata.MusicSearchQuery{
 			Kind:        "all",
 			ExpansionID: -1,
@@ -633,6 +718,15 @@ func NewApp(appVersion, dataDir string, schemasFS fs.FS) *App {
 		favDutyFilter:       "all",
 		favDutyPage:         1,
 		favDutyPageStr:      "1",
+		favMountFilter:      "all",
+		favMountPage:        1,
+		favMountPageStr:     "1",
+		favCompanionFilter:  "all",
+		favCompanionPage:    1,
+		favCompanionPageStr: "1",
+		favTTFilter:         "all",
+		favTTPage:           1,
+		favTTPageStr:        "1",
 		favAchFilter:        "all",
 		favAchPage:          1,
 		favAchPageStr:       "1",
@@ -952,6 +1046,9 @@ func (a *App) clearRecent() {
 		a.recentQuestCutscenesLoading = false
 		a.recentLeve = nil
 		a.recentDuty = nil
+		a.recentMount = nil
+		a.recentCompanion = nil
+		a.recentTTCard = nil
 		a.recentMusicDetail = nil
 		a.recentMusicAudioSlot = musicAudioSlot{}
 		a.recentPage = 1
@@ -1543,6 +1640,9 @@ func (a *App) activateLangState(state *langSessionCache, preserveSelection bool)
 	prevQuestID := a.selectedQuestID
 	prevLeveID := a.selectedLeveID
 	prevDutyID := a.selectedDutyID
+	prevMountID := a.selectedMountID
+	prevCompanionID := a.selectedCompanionID
+	prevTTCardID := a.selectedTTCardID
 	prevMusicKind := a.selectedMusicKind
 	prevMusicID := a.selectedMusicID
 	prevIconID := a.selectedIconID
@@ -1619,6 +1719,42 @@ func (a *App) activateLangState(state *langSessionCache, preserveSelection bool)
 	} else {
 		a.selectedDutyID = 0
 		a.selectedDuty = nil
+	}
+
+	a.refreshMounts()
+	if preserveSelection && prevMountID > 0 && a.service.GetMountDetail(prevMountID) != nil {
+		a.jumpToMountInternal(prevMountID, false)
+	} else if !preserveSelection && a.records.LastVisited.MountID > 0 && a.service.GetMountDetail(a.records.LastVisited.MountID) != nil {
+		a.jumpToMountInternal(a.records.LastVisited.MountID, false)
+	} else if len(a.mountRes.Items) > 0 {
+		a.selectMountInternal(a.mountRes.Items[0].ID, false)
+	} else {
+		a.selectedMountID = 0
+		a.selectedMount = nil
+	}
+
+	a.refreshCompanions()
+	if preserveSelection && prevCompanionID > 0 && a.service.GetCompanionDetail(prevCompanionID) != nil {
+		a.jumpToCompanionInternal(prevCompanionID, false)
+	} else if !preserveSelection && a.records.LastVisited.CompanionID > 0 && a.service.GetCompanionDetail(a.records.LastVisited.CompanionID) != nil {
+		a.jumpToCompanionInternal(a.records.LastVisited.CompanionID, false)
+	} else if len(a.companionRes.Items) > 0 {
+		a.selectCompanionInternal(a.companionRes.Items[0].ID, false)
+	} else {
+		a.selectedCompanionID = 0
+		a.selectedCompanion = nil
+	}
+
+	a.refreshTripleTriad()
+	if preserveSelection && prevTTCardID > 0 && a.service.GetTripleTriadCardDetail(prevTTCardID) != nil {
+		a.jumpToTripleTriadInternal(prevTTCardID, false)
+	} else if !preserveSelection && a.records.LastVisited.TripleTriadCardID > 0 && a.service.GetTripleTriadCardDetail(a.records.LastVisited.TripleTriadCardID) != nil {
+		a.jumpToTripleTriadInternal(a.records.LastVisited.TripleTriadCardID, false)
+	} else if len(a.ttRes.Items) > 0 {
+		a.selectTripleTriadInternal(a.ttRes.Items[0].ID, false)
+	} else {
+		a.selectedTTCardID = 0
+		a.selectedTTCard = nil
 	}
 
 	a.refreshMusicList()
@@ -2327,6 +2463,244 @@ func (a *App) inspectDutyFromOtherTab(dutyID int) {
 	a.navigateTab(tabDuties)
 }
 
+func (a *App) refreshMounts() {
+	if a.service == nil {
+		return
+	}
+	a.mountRes = a.service.SearchMounts(a.mountQuery)
+	a.mountQuery.Page = a.mountRes.Page
+	a.mountPageStr = strconv.Itoa(a.mountRes.Page)
+	a.mountListScroll.Y = 0
+}
+
+func (a *App) selectMount(mountID int) {
+	a.selectMountInternal(mountID, true)
+}
+
+func (a *App) selectMountInternal(mountID int, record bool) {
+	if a.service == nil || mountID <= 0 {
+		return
+	}
+	detail := a.service.GetMountDetail(mountID)
+	if detail == nil {
+		return
+	}
+	a.selectedMountID = mountID
+	a.selectedMount = detail
+	a.mountDetailScroll.Y = 0
+	if record {
+		changed := a.records.LastVisited.MountID != mountID
+		a.records.LastVisited.MountID = mountID
+		if !a.recordRecent(config.RecordKindMount, mountID) && changed {
+			a.saveRecordsAsync()
+		}
+	}
+}
+
+func (a *App) locateMountInList(mountID int) {
+	if a.service == nil || mountID <= 0 {
+		return
+	}
+	res, ok := a.service.LocateMountPage(a.mountQuery, mountID)
+	if !ok {
+		pageSize := a.mountQuery.PageSize
+		if pageSize <= 0 {
+			pageSize = 30
+		}
+		a.mountQuery = gamedata.MountSearchQuery{
+			Filter:   "all",
+			Page:     1,
+			PageSize: pageSize,
+		}
+		res, ok = a.service.LocateMountPage(a.mountQuery, mountID)
+	}
+	if ok {
+		if a.mountQuery.Page != res.Page {
+			a.mountListScroll.Y = 0
+		}
+		a.mountQuery.Page = res.Page
+		a.mountPageStr = strconv.Itoa(res.Page)
+		a.mountRes = res
+		a.scrollMountListToID = mountID
+	}
+}
+
+func (a *App) jumpToMount(mountID int) {
+	a.jumpToMountInternal(mountID, true)
+}
+
+func (a *App) jumpToMountInternal(mountID int, record bool) {
+	if a.service == nil || mountID <= 0 {
+		return
+	}
+	a.selectMountInternal(mountID, record)
+	a.locateMountInList(mountID)
+}
+
+func (a *App) inspectMountFromOtherTab(mountID int) {
+	a.jumpToMount(mountID)
+	a.navigateTab(tabMounts)
+}
+
+func (a *App) refreshCompanions() {
+	if a.service == nil {
+		return
+	}
+	a.companionRes = a.service.SearchCompanions(a.companionQuery)
+	a.companionQuery.Page = a.companionRes.Page
+	a.companionPageStr = strconv.Itoa(a.companionRes.Page)
+	a.companionListScroll.Y = 0
+}
+
+func (a *App) selectCompanion(compID int) {
+	a.selectCompanionInternal(compID, true)
+}
+
+func (a *App) selectCompanionInternal(compID int, record bool) {
+	if a.service == nil || compID <= 0 {
+		return
+	}
+	detail := a.service.GetCompanionDetail(compID)
+	if detail == nil {
+		return
+	}
+	a.selectedCompanionID = compID
+	a.selectedCompanion = detail
+	a.companionDetailScroll.Y = 0
+	if record {
+		changed := a.records.LastVisited.CompanionID != compID
+		a.records.LastVisited.CompanionID = compID
+		if !a.recordRecent(config.RecordKindCompanion, compID) && changed {
+			a.saveRecordsAsync()
+		}
+	}
+}
+
+func (a *App) locateCompanionInList(compID int) {
+	if a.service == nil || compID <= 0 {
+		return
+	}
+	res, ok := a.service.LocateCompanionPage(a.companionQuery, compID)
+	if !ok {
+		pageSize := a.companionQuery.PageSize
+		if pageSize <= 0 {
+			pageSize = 30
+		}
+		a.companionQuery = gamedata.CompanionSearchQuery{
+			Filter:   "all",
+			Page:     1,
+			PageSize: pageSize,
+		}
+		res, ok = a.service.LocateCompanionPage(a.companionQuery, compID)
+	}
+	if ok {
+		if a.companionQuery.Page != res.Page {
+			a.companionListScroll.Y = 0
+		}
+		a.companionQuery.Page = res.Page
+		a.companionPageStr = strconv.Itoa(res.Page)
+		a.companionRes = res
+		a.scrollCompanionListToID = compID
+	}
+}
+
+func (a *App) jumpToCompanion(compID int) {
+	a.jumpToCompanionInternal(compID, true)
+}
+
+func (a *App) jumpToCompanionInternal(compID int, record bool) {
+	if a.service == nil || compID <= 0 {
+		return
+	}
+	a.selectCompanionInternal(compID, record)
+	a.locateCompanionInList(compID)
+}
+
+func (a *App) inspectCompanionFromOtherTab(compID int) {
+	a.jumpToCompanion(compID)
+	a.navigateTab(tabCompanions)
+}
+
+func (a *App) refreshTripleTriad() {
+	if a.service == nil {
+		return
+	}
+	a.ttRes = a.service.SearchTripleTriadCards(a.ttQuery)
+	a.ttQuery.Page = a.ttRes.Page
+	a.ttPageStr = strconv.Itoa(a.ttRes.Page)
+	a.ttListScroll.Y = 0
+}
+
+func (a *App) selectTripleTriadCard(cardID int) {
+	a.selectTripleTriadInternal(cardID, true)
+}
+
+func (a *App) selectTripleTriadInternal(cardID int, record bool) {
+	if a.service == nil || cardID <= 0 {
+		return
+	}
+	detail := a.service.GetTripleTriadCardDetail(cardID)
+	if detail == nil {
+		return
+	}
+	a.selectedTTCardID = cardID
+	a.selectedTTCard = detail
+	a.ttDetailScroll.Y = 0
+	if record {
+		changed := a.records.LastVisited.TripleTriadCardID != cardID
+		a.records.LastVisited.TripleTriadCardID = cardID
+		if !a.recordRecent(config.RecordKindTripleTriadCard, cardID) && changed {
+			a.saveRecordsAsync()
+		}
+	}
+}
+
+func (a *App) locateTripleTriadInList(cardID int) {
+	if a.service == nil || cardID <= 0 {
+		return
+	}
+	res, ok := a.service.LocateTripleTriadCardPage(a.ttQuery, cardID)
+	if !ok {
+		pageSize := a.ttQuery.PageSize
+		if pageSize <= 0 {
+			pageSize = 30
+		}
+		a.ttQuery = gamedata.TripleTriadCardSearchQuery{
+			Filter:     "all",
+			CardTypeID: -1,
+			Page:       1,
+			PageSize:   pageSize,
+		}
+		res, ok = a.service.LocateTripleTriadCardPage(a.ttQuery, cardID)
+	}
+	if ok {
+		if a.ttQuery.Page != res.Page {
+			a.ttListScroll.Y = 0
+		}
+		a.ttQuery.Page = res.Page
+		a.ttPageStr = strconv.Itoa(res.Page)
+		a.ttRes = res
+		a.scrollTTListToID = cardID
+	}
+}
+
+func (a *App) jumpToTripleTriad(cardID int) {
+	a.jumpToTripleTriadInternal(cardID, true)
+}
+
+func (a *App) jumpToTripleTriadInternal(cardID int, record bool) {
+	if a.service == nil || cardID <= 0 {
+		return
+	}
+	a.selectTripleTriadInternal(cardID, record)
+	a.locateTripleTriadInList(cardID)
+}
+
+func (a *App) inspectTripleTriadFromOtherTab(cardID int) {
+	a.jumpToTripleTriad(cardID)
+	a.navigateTab(tabTripleTriad)
+}
+
 // inspectAchievementFromOtherTab 跳转至成就页并按 ID 筛选定位目标成就；若无匹配且存在奖励道具则回退跳转道具详情。
 func (a *App) inspectAchievementFromOtherTab(achID, fallbackRewardItemID int) {
 	if a.service == nil || achID <= 0 {
@@ -2399,6 +2773,37 @@ func (a *App) jumpToModuleSearch(target activeTab) {
 			a.dutyQuery.NewOnly = false
 			a.refreshDuties()
 		}
+	case tabMounts:
+		a.mountQuery.Q = q
+		a.mountQuery.Page = 1
+		a.refreshMounts()
+		if a.mountRes.Total == 0 && q != "" && a.hasMountFilter() {
+			a.mountQuery.Filter = "all"
+			a.mountQuery.NewOnly = false
+			a.refreshMounts()
+		}
+	case tabCompanions:
+		a.companionQuery.Q = q
+		a.companionQuery.Page = 1
+		a.refreshCompanions()
+		if a.companionRes.Total == 0 && q != "" && a.hasCompanionFilter() {
+			a.companionQuery.Filter = "all"
+			a.companionQuery.RaceID = 0
+			a.companionQuery.BehaviorID = 0
+			a.companionQuery.NewOnly = false
+			a.refreshCompanions()
+		}
+	case tabTripleTriad:
+		a.ttQuery.Q = q
+		a.ttQuery.Page = 1
+		a.refreshTripleTriad()
+		if a.ttRes.Total == 0 && q != "" && a.hasTripleTriadFilter() {
+			a.ttQuery.Filter = "all"
+			a.ttQuery.Rarity = 0
+			a.ttQuery.CardTypeID = -1
+			a.ttQuery.NewOnly = false
+			a.refreshTripleTriad()
+		}
 	case tabMusic:
 		a.musicQuery.Q = q
 		a.musicQuery.Page = 1
@@ -2457,6 +2862,12 @@ func (a *App) openGlobalSearchHit(hit gamedata.GlobalSearchHit) {
 		a.inspectAchievementFromOtherTab(hit.ID, hit.RewardItemID)
 	case gamedata.GlobalHitDuty:
 		a.inspectDutyFromOtherTab(hit.ID)
+	case gamedata.GlobalHitMount:
+		a.inspectMountFromOtherTab(hit.ID)
+	case gamedata.GlobalHitCompanion:
+		a.inspectCompanionFromOtherTab(hit.ID)
+	case gamedata.GlobalHitTripleTriadCard:
+		a.inspectTripleTriadFromOtherTab(hit.ID)
 	case gamedata.GlobalHitMusic:
 		a.inspectMusicFromOtherTab(hit.MusicKind, hit.ID)
 	}
@@ -2867,6 +3278,21 @@ func (a *App) refreshLatestAdditions() {
 				a.dutyQuery.Page = 1
 				a.refreshDuties()
 			}
+			if a.mountQuery.NewOnly {
+				a.mountQuery.NewOnly = false
+				a.mountQuery.Page = 1
+				a.refreshMounts()
+			}
+			if a.companionQuery.NewOnly {
+				a.companionQuery.NewOnly = false
+				a.companionQuery.Page = 1
+				a.refreshCompanions()
+			}
+			if a.ttQuery.NewOnly {
+				a.ttQuery.NewOnly = false
+				a.ttQuery.Page = 1
+				a.refreshTripleTriad()
+			}
 			if a.musicQuery.NewOnly {
 				a.musicQuery.NewOnly = false
 				a.musicQuery.Page = 1
@@ -2893,6 +3319,15 @@ func (a *App) refreshLatestAdditions() {
 		}
 		if a.dutyQuery.NewOnly {
 			a.refreshDuties()
+		}
+		if a.mountQuery.NewOnly {
+			a.refreshMounts()
+		}
+		if a.companionQuery.NewOnly {
+			a.refreshCompanions()
+		}
+		if a.ttQuery.NewOnly {
+			a.refreshTripleTriad()
 		}
 		if a.musicQuery.NewOnly {
 			a.refreshMusicList()

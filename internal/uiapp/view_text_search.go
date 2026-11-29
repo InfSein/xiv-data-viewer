@@ -372,6 +372,12 @@ func (a *App) inspectTextSearchHit(hit gamedata.TextSearchHit) {
 		a.inspectAchievementFromOtherTab(hit.JumpID, 0)
 	case "duty":
 		a.inspectDutyFromOtherTab(hit.JumpID)
+	case "mount":
+		a.inspectMountFromOtherTab(hit.JumpID)
+	case "companion":
+		a.inspectCompanionFromOtherTab(hit.JumpID)
+	case "tripletriad":
+		a.inspectTripleTriadFromOtherTab(hit.JumpID)
 	case "bgm":
 		a.inspectBGMFromOtherTab(hit.JumpID)
 	case "orchestrion":
@@ -391,6 +397,12 @@ func (a *App) textSearchJumpTooltip(kind string) string {
 		return a.t("text_search.jump_achievement")
 	case "duty":
 		return a.t("text_search.jump_duty")
+	case "mount":
+		return a.t("text_search.jump_mount")
+	case "companion":
+		return a.t("text_search.jump_companion")
+	case "tripletriad":
+		return a.t("text_search.jump_tripletriad")
 	case "bgm", "orchestrion":
 		return a.t("text_search.jump_music")
 	default:

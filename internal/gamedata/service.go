@@ -161,6 +161,21 @@ func (s *Service) IsNewDuty(id int) bool {
 	return add != nil && add.Duties[id]
 }
 
+func (s *Service) IsNewMount(id int) bool {
+	add := s.LatestAdditions()
+	return add != nil && add.Mounts[id]
+}
+
+func (s *Service) IsNewCompanion(id int) bool {
+	add := s.LatestAdditions()
+	return add != nil && add.Companions[id]
+}
+
+func (s *Service) IsNewTripleTriadCard(id int) bool {
+	add := s.LatestAdditions()
+	return add != nil && add.TripleTriadCards[id]
+}
+
 func (s *Service) IsNewAchievement(id int) bool {
 	add := s.LatestAdditions()
 	return add != nil && add.Achievements[id]
@@ -260,6 +275,9 @@ func (s *Service) GetSystemStatus() SystemStatus {
 			TotalQuests:            len(s.store.Quests),
 			TotalLeves:             len(s.store.Leves),
 			TotalDuties:            len(s.store.Duties),
+			TotalMounts:            len(s.store.Mounts),
+			TotalCompanions:        len(s.store.Companions),
+			TotalTripleTriadCards:  len(s.store.TripleTriadCards),
 			TotalCollectables:      s.store.TotalCollectables,
 			TotalBGMs:              len(s.store.BGMs),
 			TotalOrchestrions:      len(s.store.Orchestrions),
@@ -276,6 +294,9 @@ func (s *Service) GetSystemStatus() SystemStatus {
 		LeveAssignmentTypes:   s.store.LeveAssignmentTypes,
 		DutyTypes:             s.store.DutyTypeList,
 		DutyExpansions:        s.store.DutyExpansionList,
+		CompanionRaces:        s.store.CompanionRaceList,
+		CompanionBehaviors:    s.store.CompanionBehaviorList,
+		TripleTriadCardTypes:  s.store.TripleTriadCardTypes,
 		MusicCategories:       s.store.MusicCategoryList,
 		MusicExpansions:       s.store.MusicExpansionList,
 		IconGroups:            iconGroups,
@@ -574,40 +595,55 @@ func (s *Service) GetItemDetail(itemID int) *ItemDetail {
 	}
 
 	return &ItemDetail{
-		ItemSummary:              summary,
-		DescriptionCn:            row.StringAt(8),
-		DescriptionEn:            enRow.StringAt(8),
-		DescriptionJa:            jaRow.StringAt(8),
-		StackSize:                row.IntAt(20),
-		IsUnique:                 row.BoolAt(21),
-		IsIndisposable:           isIndisposable,
-		IsCollectable:            row.BoolAt(37) || row.BoolAt(38),
-		DyeCount:                 row.IntAt(28),
-		CanDesynth:               row.IntAt(36) > 0,
-		CanAetherialReduce:       row.IntAt(39) > 0,
-		IsGlamourous:             row.BoolAt(90),
-		PriceLow:                 priceLow,
-		IsSellable:               isSellable,
-		IsEquipment:              isEquipment,
-		ClassJobCategoryName:     s.store.ClassJobCategories[cjCatID],
-		EquipSlotName:            s.store.EquipSlots[equipSlotID],
-		RepairClassJobName:       repClass,
-		RepairItemName:           repairItemName,
-		EquipmentStats:           equipStats,
-		EquipmentAttributes:      equipAttrs,
-		ConsumableEffect:         consumable,
-		Recipes:                  recipes,
-		RecipeTrees:              recipeTrees,
-		UsedInRecipes:            usedIn,
-		Gathering:                gathering,
-		Shops:                    shops,
-		RetainerVentures:         retainers,
-		CollectableTurnIns:       colTurnIns,
-		CollectableRewards:       colRewards,
-		RewardedFromQuests:       rewardQuests,
-		TurnInForLeves:           turnInLeves,
-		RewardedFromLeves:        rewardLeves,
-		RewardedFromAchievements: rewardAchs,
+		ItemSummary:                summary,
+		DescriptionCn:              row.StringAt(8),
+		DescriptionEn:              enRow.StringAt(8),
+		DescriptionJa:              jaRow.StringAt(8),
+		StackSize:                  row.IntAt(20),
+		IsUnique:                   row.BoolAt(21),
+		IsIndisposable:             isIndisposable,
+		IsCollectable:              row.BoolAt(37) || row.BoolAt(38),
+		DyeCount:                   row.IntAt(28),
+		CanDesynth:                 row.IntAt(36) > 0,
+		CanAetherialReduce:         row.IntAt(39) > 0,
+		IsGlamourous:               row.BoolAt(90),
+		PriceLow:                   priceLow,
+		IsSellable:                 isSellable,
+		IsEquipment:                isEquipment,
+		ClassJobCategoryName:       s.store.ClassJobCategories[cjCatID],
+		EquipSlotName:              s.store.EquipSlots[equipSlotID],
+		RepairClassJobName:         repClass,
+		RepairItemName:             repairItemName,
+		EquipmentStats:             equipStats,
+		EquipmentAttributes:        equipAttrs,
+		ConsumableEffect:           consumable,
+		Recipes:                    recipes,
+		RecipeTrees:                recipeTrees,
+		UsedInRecipes:              usedIn,
+		Gathering:                  gathering,
+		Shops:                      shops,
+		RetainerVentures:           retainers,
+		CollectableTurnIns:         colTurnIns,
+		CollectableRewards:         colRewards,
+		RewardedFromQuests:         rewardQuests,
+		TurnInForLeves:             turnInLeves,
+		RewardedFromLeves:          rewardLeves,
+		RewardedFromAchievements:   rewardAchs,
+		UnlocksMountID:             s.store.MountByItemID[itemID],
+		UnlocksMountName:           s.store.MountByID[s.store.MountByItemID[itemID]].NameCn,
+		UnlocksMountIconID:         s.store.MountByID[s.store.MountByItemID[itemID]].IconID,
+		UnlocksCompanionID:         s.store.CompanionByItemID[itemID],
+		UnlocksCompanionName:       s.store.CompanionByID[s.store.CompanionByItemID[itemID]].NameCn,
+		UnlocksCompanionIconID:     s.store.CompanionByID[s.store.CompanionByItemID[itemID]].IconID,
+		UnlocksTripleTriadCardID:   s.store.TripleTriadCardByItem[itemID],
+		UnlocksTripleTriadCardName: s.store.TripleTriadCardByID[s.store.TripleTriadCardByItem[itemID]].NameCn,
+		UnlocksTripleTriadCardIconID: func() int {
+			card := s.store.TripleTriadCardByID[s.store.TripleTriadCardByItem[itemID]]
+			if card.PortraitIconID > 0 {
+				return card.PortraitIconID
+			}
+			return card.IconID
+		}(),
 	}
 }
 
@@ -2229,6 +2265,492 @@ func (s *Service) GetDutyDetail(dutyID int) *DutyEntry {
 	return nil
 }
 
+func (s *Service) filterMounts(query MountSearchQuery) []MountEntry {
+	if s == nil || s.store == nil {
+		return nil
+	}
+	qRaw := strings.TrimSpace(query.Q)
+	qLower := toLowerFast(qRaw)
+	numericQuery := parseExactPositiveID(qRaw)
+	filter := query.Filter
+	if filter == "" {
+		filter = "all"
+	}
+
+	type mountMatch struct {
+		entry MountEntry
+		rank  int
+	}
+	latestAdd := s.LatestAdditions()
+	matches := make([]mountMatch, 0, 128)
+	for _, m := range s.store.Mounts {
+		if query.NewOnly && (latestAdd == nil || !latestAdd.Mounts[m.ID]) {
+			continue
+		}
+		switch filter {
+		case "multi_seat":
+			if m.Seats <= 1 {
+				continue
+			}
+		case "airborne":
+			if !m.IsAirborne {
+				continue
+			}
+		case "with_action":
+			if len(m.Actions) == 0 {
+				continue
+			}
+		case "with_bgm":
+			if m.RideBGM == nil {
+				continue
+			}
+		case "with_item":
+			if m.ItemID <= 0 {
+				continue
+			}
+		}
+
+		rank := 0
+		if qRaw != "" {
+			matchedRank, _, ok := matchNameByContains(qRaw, qLower, m.NameCn, m.NameZh, m.NameJa, m.NameEn, m.ItemName)
+			if numericQuery > 0 && m.ID == numericQuery && (!ok || matchedRank > 2) {
+				matchedRank = 2
+				ok = true
+			}
+			if !ok {
+				bgmTitle := ""
+				if m.RideBGM != nil {
+					bgmTitle = m.RideBGM.Title
+				}
+				if !strings.Contains(toLowerFast(m.Description), qLower) &&
+					!strings.Contains(toLowerFast(m.DescriptionEnhanced), qLower) &&
+					!strings.Contains(toLowerFast(m.Tooltip), qLower) &&
+					!strings.Contains(toLowerFast(bgmTitle), qLower) {
+					continue
+				}
+				matchedRank = 7
+			}
+			rank = matchedRank
+		}
+		matches = append(matches, mountMatch{entry: m, rank: rank})
+	}
+	if qRaw != "" && len(matches) > 1 {
+		sort.SliceStable(matches, func(i, j int) bool {
+			return matches[i].rank < matches[j].rank
+		})
+	}
+	filtered := make([]MountEntry, len(matches))
+	for i, m := range matches {
+		filtered[i] = m.entry
+	}
+	return filtered
+}
+
+// SearchMounts 搜索与筛选坐骑列表。
+func (s *Service) SearchMounts(query MountSearchQuery) MountSearchResponse {
+	filtered := s.filterMounts(query)
+	pageSize := query.PageSize
+	if pageSize <= 0 {
+		pageSize = 30
+	}
+	if pageSize > 100 {
+		pageSize = 100
+	}
+	page, totalPages, start, end := paginateRange(len(filtered), query.Page, pageSize)
+	var items []MountEntry
+	if start < end {
+		items = filtered[start:end]
+	}
+	return MountSearchResponse{
+		Items:      items,
+		Total:      len(filtered),
+		Page:       page,
+		PageSize:   pageSize,
+		TotalPages: totalPages,
+	}
+}
+
+// LocateMountPage 在当前筛选条件下定位指定坐骑所在分页并返回该页结果。
+func (s *Service) LocateMountPage(query MountSearchQuery, mountID int) (MountSearchResponse, bool) {
+	if s == nil || s.store == nil || mountID <= 0 {
+		return MountSearchResponse{}, false
+	}
+	filtered := s.filterMounts(query)
+	idx := -1
+	for i, m := range filtered {
+		if m.ID == mountID {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		return MountSearchResponse{}, false
+	}
+	pageSize := query.PageSize
+	if pageSize <= 0 {
+		pageSize = 30
+	}
+	if pageSize > 100 {
+		pageSize = 100
+	}
+	page, totalPages, start, end := paginateRange(len(filtered), idx/pageSize+1, pageSize)
+	var items []MountEntry
+	if start < end {
+		items = filtered[start:end]
+	}
+	return MountSearchResponse{
+		Items:      items,
+		Total:      len(filtered),
+		Page:       page,
+		PageSize:   pageSize,
+		TotalPages: totalPages,
+	}, true
+}
+
+// GetMountDetail 根据坐骑 ID 返回完整坐骑详情。
+func (s *Service) GetMountDetail(mountID int) *MountEntry {
+	if s == nil || s.store == nil || mountID <= 0 {
+		return nil
+	}
+	if m, ok := s.store.MountByID[mountID]; ok {
+		return &m
+	}
+	for _, m := range s.store.Mounts {
+		if m.ID == mountID {
+			cp := m
+			return &cp
+		}
+	}
+	return nil
+}
+
+func (s *Service) filterCompanions(query CompanionSearchQuery) []CompanionEntry {
+	if s == nil || s.store == nil {
+		return nil
+	}
+	qRaw := strings.TrimSpace(query.Q)
+	qLower := toLowerFast(qRaw)
+	numericQuery := parseExactPositiveID(qRaw)
+	filter := query.Filter
+	if filter == "" {
+		filter = "all"
+	}
+
+	type compMatch struct {
+		entry CompanionEntry
+		rank  int
+	}
+	latestAdd := s.LatestAdditions()
+	matches := make([]compMatch, 0, 128)
+	for _, c := range s.store.Companions {
+		if query.NewOnly && (latestAdd == nil || !latestAdd.Companions[c.ID]) {
+			continue
+		}
+		if query.RaceID > 0 && c.RaceID != query.RaceID {
+			continue
+		}
+		if query.BehaviorID > 0 && c.BehaviorID != query.BehaviorID {
+			continue
+		}
+		switch filter {
+		case "aoe":
+			if !c.HasAreaAttack {
+				continue
+			}
+		case "gate":
+			if !c.StrengthGate {
+				continue
+			}
+		case "eye":
+			if !c.StrengthEye {
+				continue
+			}
+		case "shield":
+			if !c.StrengthShield {
+				continue
+			}
+		case "arcana":
+			if !c.StrengthArcana {
+				continue
+			}
+		}
+
+		rank := 0
+		if qRaw != "" {
+			matchedRank, _, ok := matchNameByContains(qRaw, qLower, c.NameCn, c.NameZh, c.NameJa, c.NameEn, c.ItemName)
+			if numericQuery > 0 && c.ID == numericQuery && (!ok || matchedRank > 2) {
+				matchedRank = 2
+				ok = true
+			}
+			if !ok {
+				if !strings.Contains(toLowerFast(c.RaceName), qLower) &&
+					!strings.Contains(toLowerFast(c.BehaviorName), qLower) &&
+					!strings.Contains(toLowerFast(c.SpecialActionName), qLower) &&
+					!strings.Contains(toLowerFast(c.Description), qLower) &&
+					!strings.Contains(toLowerFast(c.Tooltip), qLower) {
+					continue
+				}
+				matchedRank = 7
+			}
+			rank = matchedRank
+		}
+		matches = append(matches, compMatch{entry: c, rank: rank})
+	}
+	if qRaw != "" && len(matches) > 1 {
+		sort.SliceStable(matches, func(i, j int) bool {
+			return matches[i].rank < matches[j].rank
+		})
+	}
+	filtered := make([]CompanionEntry, len(matches))
+	for i, m := range matches {
+		filtered[i] = m.entry
+	}
+	return filtered
+}
+
+// SearchCompanions 搜索与筛选宠物列表。
+func (s *Service) SearchCompanions(query CompanionSearchQuery) CompanionSearchResponse {
+	filtered := s.filterCompanions(query)
+	pageSize := query.PageSize
+	if pageSize <= 0 {
+		pageSize = 30
+	}
+	if pageSize > 100 {
+		pageSize = 100
+	}
+	page, totalPages, start, end := paginateRange(len(filtered), query.Page, pageSize)
+	var items []CompanionEntry
+	if start < end {
+		items = filtered[start:end]
+	}
+	return CompanionSearchResponse{
+		Items:      items,
+		Total:      len(filtered),
+		Page:       page,
+		PageSize:   pageSize,
+		TotalPages: totalPages,
+	}
+}
+
+// LocateCompanionPage 在当前筛选条件下定位指定宠物所在分页并返回该页结果。
+func (s *Service) LocateCompanionPage(query CompanionSearchQuery, compID int) (CompanionSearchResponse, bool) {
+	if s == nil || s.store == nil || compID <= 0 {
+		return CompanionSearchResponse{}, false
+	}
+	filtered := s.filterCompanions(query)
+	idx := -1
+	for i, c := range filtered {
+		if c.ID == compID {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		return CompanionSearchResponse{}, false
+	}
+	pageSize := query.PageSize
+	if pageSize <= 0 {
+		pageSize = 30
+	}
+	if pageSize > 100 {
+		pageSize = 100
+	}
+	page, totalPages, start, end := paginateRange(len(filtered), idx/pageSize+1, pageSize)
+	var items []CompanionEntry
+	if start < end {
+		items = filtered[start:end]
+	}
+	return CompanionSearchResponse{
+		Items:      items,
+		Total:      len(filtered),
+		Page:       page,
+		PageSize:   pageSize,
+		TotalPages: totalPages,
+	}, true
+}
+
+// GetCompanionDetail 根据宠物 ID 返回完整宠物详情。
+func (s *Service) GetCompanionDetail(compID int) *CompanionEntry {
+	if s == nil || s.store == nil || compID <= 0 {
+		return nil
+	}
+	if c, ok := s.store.CompanionByID[compID]; ok {
+		return &c
+	}
+	for _, c := range s.store.Companions {
+		if c.ID == compID {
+			cp := c
+			return &cp
+		}
+	}
+	return nil
+}
+
+func (s *Service) filterTripleTriadCards(query TripleTriadCardSearchQuery) []TripleTriadCardEntry {
+	if s == nil || s.store == nil {
+		return nil
+	}
+	qRaw := strings.TrimSpace(query.Q)
+	qLower := toLowerFast(qRaw)
+	numericQuery := parseExactPositiveID(qRaw)
+	filter := query.Filter
+	if filter == "" {
+		filter = "all"
+	}
+
+	type cardMatch struct {
+		entry TripleTriadCardEntry
+		rank  int
+	}
+	latestAdd := s.LatestAdditions()
+	matches := make([]cardMatch, 0, 128)
+	for _, card := range s.store.TripleTriadCards {
+		if query.NewOnly && (latestAdd == nil || !latestAdd.TripleTriadCards[card.ID]) {
+			continue
+		}
+		if query.Rarity > 0 && card.Rarity != query.Rarity {
+			continue
+		}
+		if query.CardTypeID >= 0 && card.CardTypeID != query.CardTypeID {
+			continue
+		}
+		switch filter {
+		case "ex":
+			if card.UIPriority <= 0 {
+				continue
+			}
+		case "with_opponent":
+			if len(card.Opponents) == 0 {
+				continue
+			}
+		case "with_duty":
+			if card.AcquisitionTargetKind != "duty" {
+				continue
+			}
+		case "sellable":
+			if card.SaleValue <= 0 {
+				continue
+			}
+		}
+
+		rank := 0
+		if qRaw != "" {
+			matchedRank, _, ok := matchNameByContains(qRaw, qLower, card.NameCn, card.NameZh, card.NameJa, card.NameEn, card.ItemName, card.CardNumberLabel)
+			if numericQuery > 0 && (card.ID == numericQuery || card.Order == numericQuery) && (!ok || matchedRank > 2) {
+				matchedRank = 2
+				ok = true
+			}
+			if !ok {
+				matchedOpp := false
+				for _, o := range card.Opponents {
+					if strings.Contains(toLowerFast(o.NpcName), qLower) {
+						matchedOpp = true
+						break
+					}
+				}
+				if !matchedOpp &&
+					!strings.Contains(toLowerFast(card.CardTypeName), qLower) &&
+					!strings.Contains(toLowerFast(card.AcquisitionLabel), qLower) &&
+					!strings.Contains(toLowerFast(card.AcquisitionTargetName), qLower) &&
+					!strings.Contains(toLowerFast(card.Description), qLower) {
+					continue
+				}
+				matchedRank = 7
+			}
+			rank = matchedRank
+		}
+		matches = append(matches, cardMatch{entry: card, rank: rank})
+	}
+	if qRaw != "" && len(matches) > 1 {
+		sort.SliceStable(matches, func(i, j int) bool {
+			return matches[i].rank < matches[j].rank
+		})
+	}
+	filtered := make([]TripleTriadCardEntry, len(matches))
+	for i, m := range matches {
+		filtered[i] = m.entry
+	}
+	return filtered
+}
+
+// SearchTripleTriadCards 搜索与筛选九宫幻卡列表。
+func (s *Service) SearchTripleTriadCards(query TripleTriadCardSearchQuery) TripleTriadCardSearchResponse {
+	filtered := s.filterTripleTriadCards(query)
+	pageSize := query.PageSize
+	if pageSize <= 0 {
+		pageSize = 30
+	}
+	if pageSize > 100 {
+		pageSize = 100
+	}
+	page, totalPages, start, end := paginateRange(len(filtered), query.Page, pageSize)
+	var items []TripleTriadCardEntry
+	if start < end {
+		items = filtered[start:end]
+	}
+	return TripleTriadCardSearchResponse{
+		Items:      items,
+		Total:      len(filtered),
+		Page:       page,
+		PageSize:   pageSize,
+		TotalPages: totalPages,
+	}
+}
+
+// LocateTripleTriadCardPage 在当前筛选条件下定位指定幻卡所在分页并返回该页结果。
+func (s *Service) LocateTripleTriadCardPage(query TripleTriadCardSearchQuery, cardID int) (TripleTriadCardSearchResponse, bool) {
+	if s == nil || s.store == nil || cardID <= 0 {
+		return TripleTriadCardSearchResponse{}, false
+	}
+	filtered := s.filterTripleTriadCards(query)
+	idx := -1
+	for i, card := range filtered {
+		if card.ID == cardID {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		return TripleTriadCardSearchResponse{}, false
+	}
+	pageSize := query.PageSize
+	if pageSize <= 0 {
+		pageSize = 30
+	}
+	if pageSize > 100 {
+		pageSize = 100
+	}
+	page, totalPages, start, end := paginateRange(len(filtered), idx/pageSize+1, pageSize)
+	var items []TripleTriadCardEntry
+	if start < end {
+		items = filtered[start:end]
+	}
+	return TripleTriadCardSearchResponse{
+		Items:      items,
+		Total:      len(filtered),
+		Page:       page,
+		PageSize:   pageSize,
+		TotalPages: totalPages,
+	}, true
+}
+
+// GetTripleTriadCardDetail 根据幻卡 ID 返回完整九宫幻卡详情。
+func (s *Service) GetTripleTriadCardDetail(cardID int) *TripleTriadCardEntry {
+	if s == nil || s.store == nil || cardID <= 0 {
+		return nil
+	}
+	if c, ok := s.store.TripleTriadCardByID[cardID]; ok {
+		return &c
+	}
+	for _, c := range s.store.TripleTriadCards {
+		if c.ID == cardID {
+			cp := c
+			return &cp
+		}
+	}
+	return nil
+}
+
 // toLowerFast 在无需转换（如纯小写 ASCII 或常见不含大写字母的中文/日文）时避免额外分配。
 func toLowerFast(s string) string {
 	for i := 0; i < len(s); i++ {
@@ -2409,10 +2931,16 @@ func selectTopGlobalHits(groups [][]GlobalSearchHit, maxTotal int) ([]GlobalSear
 			return 3
 		case GlobalHitDuty:
 			return 4
-		case GlobalHitMusic:
+		case GlobalHitMount:
 			return 5
-		default:
+		case GlobalHitCompanion:
 			return 6
+		case GlobalHitTripleTriadCard:
+			return 7
+		case GlobalHitMusic:
+			return 8
+		default:
+			return 9
 		}
 	}
 	sort.SliceStable(selected, func(i, j int) bool {
@@ -2436,7 +2964,7 @@ func (s *Service) SearchGlobal(rawQuery string, maxTotal int) GlobalSearchResult
 	qLower := toLowerFast(q)
 	idTarget := parseExactPositiveID(q)
 
-	var itemHits, questHits, leveHits, achHits, dutyHits, musicHits []GlobalSearchHit
+	var itemHits, questHits, leveHits, achHits, dutyHits, mountHits, compHits, cardHits, musicHits []GlobalSearchHit
 
 	for _, it := range s.store.ItemSummaries {
 		rank, alias, ok := matchNameByContains(q, qLower, it.NameCn, it.NameZh, it.NameJa, it.NameEn)
@@ -2627,7 +3155,84 @@ func (s *Service) SearchGlobal(rawQuery string, maxTotal int) GlobalSearchResult
 		})
 	}
 
-	hits, totalMatched := selectTopGlobalHits([][]GlobalSearchHit{itemHits, questHits, leveHits, achHits, dutyHits, musicHits}, maxTotal)
+	for _, m := range s.store.Mounts {
+		rank, alias, ok := matchNameByContains(q, qLower, m.NameCn, m.NameZh, m.NameJa, m.NameEn)
+		if idTarget > 0 && m.ID == idTarget && (!ok || rank > 2) {
+			rank = 2
+			alias = ""
+			ok = true
+		}
+		if !ok {
+			continue
+		}
+		mountHits = append(mountHits, GlobalSearchHit{
+			Kind:         GlobalHitMount,
+			ID:           m.ID,
+			Title:        m.NameCn,
+			MatchedAlias: alias,
+			IconID:       m.IconID,
+			matchRank:    rank,
+			sortLevel:    m.Seats,
+		})
+	}
+
+	for _, c := range s.store.Companions {
+		rank, alias, ok := matchNameByContains(q, qLower, c.NameCn, c.NameZh, c.NameJa, c.NameEn)
+		if idTarget > 0 && c.ID == idTarget && (!ok || rank > 2) {
+			rank = 2
+			alias = ""
+			ok = true
+		}
+		if !ok {
+			continue
+		}
+		compHits = append(compHits, GlobalSearchHit{
+			Kind:         GlobalHitCompanion,
+			ID:           c.ID,
+			Title:        c.NameCn,
+			MatchedAlias: alias,
+			Category:     c.RaceName,
+			IconID:       c.IconID,
+			matchRank:    rank,
+			sortLevel:    c.Cost,
+		})
+	}
+
+	for _, card := range s.store.TripleTriadCards {
+		rank, alias, ok := matchNameByContains(q, qLower, card.NameCn, card.NameZh, card.NameJa, card.NameEn, card.CardNumberLabel)
+		if idTarget > 0 && card.ID == idTarget && (!ok || rank > 2) {
+			rank = 2
+			alias = ""
+			ok = true
+		}
+		if !ok {
+			continue
+		}
+		cat := card.CardNumberLabel
+		if card.CardTypeName != "" {
+			if cat != "" {
+				cat += " · " + card.CardTypeName
+			} else {
+				cat = card.CardTypeName
+			}
+		}
+		cardIcon := card.PortraitIconID
+		if cardIcon <= 0 {
+			cardIcon = card.IconID
+		}
+		cardHits = append(cardHits, GlobalSearchHit{
+			Kind:         GlobalHitTripleTriadCard,
+			ID:           card.ID,
+			Title:        card.NameCn,
+			MatchedAlias: alias,
+			Category:     cat,
+			IconID:       cardIcon,
+			matchRank:    rank,
+			sortLevel:    card.Rarity,
+		})
+	}
+
+	hits, totalMatched := selectTopGlobalHits([][]GlobalSearchHit{itemHits, questHits, leveHits, achHits, dutyHits, mountHits, compHits, cardHits, musicHits}, maxTotal)
 	return GlobalSearchResult{
 		Query:        q,
 		Hits:         hits,

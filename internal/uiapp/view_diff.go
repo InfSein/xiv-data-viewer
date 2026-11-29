@@ -34,7 +34,7 @@ func (a *App) diffTextFilterLabels() []string {
 	}
 }
 
-var diffEntityModes = []string{"all", "item", "quest", "leve", "achievement", "duty", "bgm", "icon", "text"}
+var diffEntityModes = []string{"all", "item", "quest", "leve", "achievement", "duty", "mount", "companion", "tripletriad", "bgm", "icon", "text"}
 
 func (a *App) diffEntityLabels() []string {
 	return []string{
@@ -44,6 +44,9 @@ func (a *App) diffEntityLabels() []string {
 		a.t("diff.entity_leve"),
 		a.t("diff.entity_achievement"),
 		a.t("diff.entity_duty"),
+		a.t("diff.entity_mount"),
+		a.t("diff.entity_companion"),
+		a.t("diff.entity_tripletriad"),
 		a.t("diff.entity_bgm"),
 		a.t("diff.entity_icon"),
 		a.t("diff.entity_text"),
@@ -63,7 +66,7 @@ func canInspectDiffEntry(entry backup.DiffItemEntry) bool {
 		return false
 	}
 	switch entry.EntityType {
-	case "item", "quest", "leve", "achievement", "duty", "bgm", "icon":
+	case "item", "quest", "leve", "achievement", "duty", "mount", "companion", "tripletriad", "bgm", "icon":
 		return true
 	default:
 		return false
@@ -85,6 +88,12 @@ func (a *App) inspectDiffEntry(entry backup.DiffItemEntry) {
 		a.inspectAchievementFromOtherTab(entry.ID, entry.RewardItemID)
 	case "duty":
 		a.inspectDutyFromOtherTab(entry.ID)
+	case "mount":
+		a.inspectMountFromOtherTab(entry.ID)
+	case "companion":
+		a.inspectCompanionFromOtherTab(entry.ID)
+	case "tripletriad":
+		a.inspectTripleTriadFromOtherTab(entry.ID)
 	case "bgm":
 		a.inspectBGMFromOtherTab(entry.ID)
 	case "icon":
@@ -197,6 +206,9 @@ func (a *App) renderDiffView(c *ui.Context) {
 					{a.t("diff.stat_added_titles"), sum.AddedTitles, "+" + formatInt(sum.AddedTitles), t.foreground},
 					{a.t("diff.stat_added_duties"), sum.AddedDuties, "+" + formatInt(sum.AddedDuties), t.successText},
 					{a.t("diff.stat_modified_duties"), sum.ModifiedDuties, formatInt(sum.ModifiedDuties), t.warningText},
+					{a.t("diff.stat_added_mounts"), sum.AddedMounts, "+" + formatInt(sum.AddedMounts), t.successText},
+					{a.t("diff.stat_added_companions"), sum.AddedCompanions, "+" + formatInt(sum.AddedCompanions), t.successText},
+					{a.t("diff.stat_added_tripletriad"), sum.AddedTripleTriadCards, "+" + formatInt(sum.AddedTripleTriadCards), t.successText},
 					{a.t("diff.stat_added_bgms"), sum.AddedBGMs, "+" + formatInt(sum.AddedBGMs), t.successText},
 					{a.t("diff.stat_modified_bgms"), sum.ModifiedBGMs, formatInt(sum.ModifiedBGMs), t.warningText},
 				}
@@ -360,6 +372,12 @@ func (a *App) renderDiffView(c *ui.Context) {
 											drawPill(c, a.t("diff.tag_leve"), pillPositive)
 										case "duty":
 											drawPill(c, a.t("diff.tag_duty"), pillWarning)
+										case "mount":
+											drawPill(c, a.t("diff.tag_mount"), pillPositive)
+										case "companion":
+											drawPill(c, a.t("diff.tag_companion"), pillAccent)
+										case "tripletriad":
+											drawPill(c, a.t("diff.tag_tripletriad"), pillWarning)
 										case "bgm":
 											drawPill(c, a.t("diff.tag_bgm"), pillAccent)
 										default:
