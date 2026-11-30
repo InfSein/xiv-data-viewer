@@ -7,15 +7,15 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/InfSein/xiv-data-viewer/internal/changelog"
-	"github.com/InfSein/xiv-data-viewer/internal/i18n"
-	"github.com/InfSein/xiv-data-viewer/resources"
+	"github.com/InfSein/xiv-explorer/internal/changelog"
+	"github.com/InfSein/xiv-explorer/internal/i18n"
+	"github.com/InfSein/xiv-explorer/resources"
 	"github.com/egoist/mygo"
 )
 
 func TestResolveUserDataDirUsesSlugDirectory(t *testing.T) {
 	appDataRoot := t.TempDir()
-	mygo.App.SetName("XIV Data Viewer")
+	mygo.App.SetName("FFXIV Explorer")
 	mygo.App.SetPath(mygo.PathAppData, appDataRoot)
 	mygo.App.SetPath(mygo.PathUserData, "")
 	t.Cleanup(func() {
@@ -24,7 +24,7 @@ func TestResolveUserDataDirUsesSlugDirectory(t *testing.T) {
 		mygo.App.SetPath(mygo.PathUserData, "")
 	})
 
-	wantDir := filepath.Join(appDataRoot, "xiv-data-viewer")
+	wantDir := filepath.Join(appDataRoot, "xiv-explorer")
 	gotDir := resolveUserDataDir()
 	if gotDir != wantDir {
 		t.Fatalf("resolveUserDataDir() = %q, want %q", gotDir, wantDir)
@@ -75,6 +75,74 @@ func TestResolveUserDataDirFallbackWhenAppDataUnwritable(t *testing.T) {
 	if err != nil || gotMyGoDir != wantDir {
 		t.Fatalf("回退时 mygo.PathUserData = %q (err=%v), want %q", gotMyGoDir, err, wantDir)
 	}
+}
+
+func TestResolveUserDataDirMigratesLegacyDirectory(t *testing.T) {
+	t.Run("moves legacy directory when new directory does not exist", func(t *testing.T) {
+		appDataRoot := t.TempDir()
+		legacyDir := filepath.Join(appDataRoot, legacyUserDataDirName)
+		if err := os.MkdirAll(filepath.Join(legacyDir, "snapshots"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(legacyDir, "config.json"), []byte(`{"language":"zh"}`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(legacyDir, "snapshots", "test.xivsnap"), []byte("snap"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		mygo.App.SetPath(mygo.PathAppData, appDataRoot)
+		mygo.App.SetPath(mygo.PathUserData, "")
+		t.Cleanup(func() {
+			mygo.App.SetPath(mygo.PathAppData, "")
+			mygo.App.SetPath(mygo.PathUserData, "")
+		})
+
+		gotDir := resolveUserDataDir()
+		wantDir := filepath.Join(appDataRoot, userDataDirName)
+		if gotDir != wantDir {
+			t.Fatalf("resolveUserDataDir() = %q, want %q", gotDir, wantDir)
+		}
+		gotCfg, err := os.ReadFile(filepath.Join(gotDir, "config.json"))
+		if err != nil || string(gotCfg) != `{"language":"zh"}` {
+			t.Fatalf("期望迁移 config.json: err=%v got=%q", err, gotCfg)
+		}
+		gotSnap, err := os.ReadFile(filepath.Join(gotDir, "snapshots", "test.xivsnap"))
+		if err != nil || string(gotSnap) != "snap" {
+			t.Fatalf("期望迁移 snapshots/test.xivsnap: err=%v got=%q", err, gotSnap)
+		}
+	})
+
+	t.Run("does not overwrite existing new config", func(t *testing.T) {
+		appDataRoot := t.TempDir()
+		legacyDir := filepath.Join(appDataRoot, legacyUserDataDirName)
+		newDir := filepath.Join(appDataRoot, userDataDirName)
+		if err := os.MkdirAll(legacyDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.MkdirAll(newDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(legacyDir, "config.json"), []byte(`{"language":"ja"}`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(newDir, "config.json"), []byte(`{"language":"en"}`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		mygo.App.SetPath(mygo.PathAppData, appDataRoot)
+		mygo.App.SetPath(mygo.PathUserData, "")
+		t.Cleanup(func() {
+			mygo.App.SetPath(mygo.PathAppData, "")
+			mygo.App.SetPath(mygo.PathUserData, "")
+		})
+
+		gotDir := resolveUserDataDir()
+		gotCfg, err := os.ReadFile(filepath.Join(gotDir, "config.json"))
+		if err != nil || string(gotCfg) != `{"language":"en"}` {
+			t.Fatalf("不应覆盖新目录现有配置: err=%v got=%q", err, gotCfg)
+		}
+	})
 }
 
 func TestEmbeddedChangelogAllLanguagesSynced(t *testing.T) {

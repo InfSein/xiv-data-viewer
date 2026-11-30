@@ -16,7 +16,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/InfSein/xiv-data-viewer/internal/sqpack"
+	"github.com/InfSein/xiv-explorer/internal/sqpack"
 	"github.com/klauspost/compress/zstd"
 )
 

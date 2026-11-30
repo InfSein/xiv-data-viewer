@@ -1,6 +1,6 @@
 package gamedata
 
-import "github.com/InfSein/xiv-data-viewer/internal/sqpack"
+import "github.com/InfSein/xiv-explorer/internal/sqpack"
 
 // ItemCategoryInfo 表示道具 UI 分类统计信息。
 type ItemCategoryInfo struct {

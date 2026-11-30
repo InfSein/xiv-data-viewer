@@ -5,8 +5,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/InfSein/xiv-data-viewer/internal/i18n"
-	"github.com/InfSein/xiv-data-viewer/internal/sqpack"
+	"github.com/InfSein/xiv-explorer/internal/i18n"
+	"github.com/InfSein/xiv-explorer/internal/sqpack"
 )
 
 // FF14 任务类型标准图标 ID（144×144，对应 ui/icon/061000/06143x.tex）。

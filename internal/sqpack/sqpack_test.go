@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/InfSein/xiv-data-viewer/internal/config"
+	"github.com/InfSein/xiv-explorer/internal/config"
 )
 
 func TestHashAndSeString(t *testing.T) {

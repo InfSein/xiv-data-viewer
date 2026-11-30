@@ -93,7 +93,7 @@ jobs:
         run: |
           VERSION=$(jq -r '.version' mygo.json)
           SLUG=$(jq -r '.slug' mygo.json)
-          test -f "build/windows-${{ matrix.arch }}/XIV Data Viewer.exe"
+          test -f "build/windows-${{ matrix.arch }}/FFXIV Explorer.exe"
           test -f "build/windows-${{ matrix.arch }}/${SLUG}-setup-${VERSION}-${{ matrix.arch }}.exe"
 
       - name: Package portable ZIP preview artifact
@@ -103,7 +103,7 @@ jobs:
           OUT_DIR="build/windows-${{ matrix.arch }}"
           STAGE="dist-stage/windows-${{ matrix.arch }}"
           mkdir -p "$STAGE"
-          cp "$OUT_DIR/XIV Data Viewer.exe" "$STAGE/"
+          cp "$OUT_DIR/FFXIV Explorer.exe" "$STAGE/"
           cp "$OUT_DIR/icon.png" "$STAGE/" 2>/dev/null || true
           cp README.md "$STAGE/"
           (cd "$STAGE" && zip -9 -r "../../${SLUG}-portable-${VERSION}-windows-${{ matrix.arch }}.zip" .)

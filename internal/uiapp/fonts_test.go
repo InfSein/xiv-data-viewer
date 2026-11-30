@@ -73,8 +73,8 @@ func TestGoogleSansRegisteredWeightsAndTabularNums(t *testing.T) {
 	}
 
 	// 验证英文优先匹配 Google Sans，而非跳过至系统字体
-	wStackEN := measureWidth(fontStack, "XIV Data Viewer", "")
-	wDirectEN := measureWidth(defaultEnglishFont, "XIV Data Viewer", "")
+	wStackEN := measureWidth(fontStack, "FFXIV Explorer", "")
+	wDirectEN := measureWidth(defaultEnglishFont, "FFXIV Explorer", "")
 	if wStackEN != wDirectEN {
 		t.Fatalf("fontStack 英文渲染宽度应与直接使用 %q 一致: stack=%.2f direct=%.2f", defaultEnglishFont, wStackEN, wDirectEN)
 	}

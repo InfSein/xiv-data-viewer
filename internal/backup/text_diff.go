@@ -8,10 +8,10 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/InfSein/xiv-data-viewer/internal/gamedata"
-	"github.com/InfSein/xiv-data-viewer/internal/i18n"
-	"github.com/InfSein/xiv-data-viewer/internal/snapshot"
-	"github.com/InfSein/xiv-data-viewer/internal/sqpack"
+	"github.com/InfSein/xiv-explorer/internal/gamedata"
+	"github.com/InfSein/xiv-explorer/internal/i18n"
+	"github.com/InfSein/xiv-explorer/internal/snapshot"
+	"github.com/InfSein/xiv-explorer/internal/sqpack"
 )
 
 // TextSnapshotRecord 表示版本文本对比中的单条本地化文本记录（用于测试夹具与内部归并）。

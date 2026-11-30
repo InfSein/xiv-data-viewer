@@ -12,15 +12,15 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/InfSein/xiv-data-viewer/internal/backup"
-	"github.com/InfSein/xiv-data-viewer/internal/changelog"
-	"github.com/InfSein/xiv-data-viewer/internal/config"
-	"github.com/InfSein/xiv-data-viewer/internal/exporter"
-	"github.com/InfSein/xiv-data-viewer/internal/gamedata"
-	"github.com/InfSein/xiv-data-viewer/internal/i18n"
-	"github.com/InfSein/xiv-data-viewer/internal/snapshot"
-	"github.com/InfSein/xiv-data-viewer/internal/sqpack"
-	"github.com/InfSein/xiv-data-viewer/internal/updater"
+	"github.com/InfSein/xiv-explorer/internal/backup"
+	"github.com/InfSein/xiv-explorer/internal/changelog"
+	"github.com/InfSein/xiv-explorer/internal/config"
+	"github.com/InfSein/xiv-explorer/internal/exporter"
+	"github.com/InfSein/xiv-explorer/internal/gamedata"
+	"github.com/InfSein/xiv-explorer/internal/i18n"
+	"github.com/InfSein/xiv-explorer/internal/snapshot"
+	"github.com/InfSein/xiv-explorer/internal/sqpack"
+	"github.com/InfSein/xiv-explorer/internal/updater"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )
@@ -100,7 +100,7 @@ type langSessionCache struct {
 	exportTotalShts int
 }
 
-// App 维护 XIV Data Viewer 纯 Go 原生客户端的全部运行态与界面状态。
+// App 维护 FFXIV Explorer 纯 Go 原生客户端的全部运行态与界面状态。
 type App struct {
 	win        *mygo.Window
 	vibrancy   bool

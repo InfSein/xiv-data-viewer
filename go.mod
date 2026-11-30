@@ -1,4 +1,4 @@
-module github.com/InfSein/xiv-data-viewer
+module github.com/InfSein/xiv-explorer
 
 go 1.27.4
 

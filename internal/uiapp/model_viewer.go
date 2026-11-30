@@ -6,11 +6,11 @@ import (
 	"path/filepath"
 	"sync"
 
-	"github.com/InfSein/xiv-data-viewer/internal/config"
-	"github.com/InfSein/xiv-data-viewer/internal/gamedata"
-	"github.com/InfSein/xiv-data-viewer/internal/model3d"
-	"github.com/InfSein/xiv-data-viewer/internal/render3d"
-	"github.com/InfSein/xiv-data-viewer/internal/sqpack"
+	"github.com/InfSein/xiv-explorer/internal/config"
+	"github.com/InfSein/xiv-explorer/internal/gamedata"
+	"github.com/InfSein/xiv-explorer/internal/model3d"
+	"github.com/InfSein/xiv-explorer/internal/render3d"
+	"github.com/InfSein/xiv-explorer/internal/sqpack"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )

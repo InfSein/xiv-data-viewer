@@ -4,12 +4,12 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/InfSein/xiv-data-viewer/internal/i18n"
+	"github.com/InfSein/xiv-explorer/internal/i18n"
 )
 
 func TestParseStructuredChangelogWithSubItemsAndInlineSpans(t *testing.T) {
 	src := "\ufeff# 更新日志 (CHANGELOG)\r\n\r\n" +
-		"本文件记录 **XIV Data Viewer** 的版本变更历史，遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 规范。\r\n\r\n" +
+		"本文件记录 **FFXIV Explorer** 的版本变更历史，遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 规范。\r\n\r\n" +
 		"## [Unreleased]\r\n\r\n" +
 		"### 新增\r\n" +
 		"- **GitHub Release 应用内置自动更新**：新增 `internal/updater` 模块：\r\n" +

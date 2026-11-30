@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/InfSein/xiv-data-viewer/internal/i18n"
+	"github.com/InfSein/xiv-explorer/internal/i18n"
 )
 
 // ErrNoClientConfigured 表示用户尚未配置国服或国际服客户端路径。

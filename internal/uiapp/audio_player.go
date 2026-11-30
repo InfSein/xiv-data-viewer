@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/InfSein/xiv-data-viewer/internal/gamedata"
+	"github.com/InfSein/xiv-explorer/internal/gamedata"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/audio"
 	_ "github.com/egoist/mygo/audio/vorbis"

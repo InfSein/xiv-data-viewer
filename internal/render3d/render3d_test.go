@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/InfSein/xiv-data-viewer/internal/gamedata"
-	"github.com/InfSein/xiv-data-viewer/internal/model3d"
-	"github.com/InfSein/xiv-data-viewer/internal/sqpack"
+	"github.com/InfSein/xiv-explorer/internal/gamedata"
+	"github.com/InfSein/xiv-explorer/internal/model3d"
+	"github.com/InfSein/xiv-explorer/internal/sqpack"
 )
 
 func buildTestCubeScene() *model3d.Scene {

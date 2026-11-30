@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/InfSein/xiv-data-viewer/internal/sqpack"
+	"github.com/InfSein/xiv-explorer/internal/sqpack"
 )
 
 const questCutsceneCacheCapacity = 128

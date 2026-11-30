@@ -3,7 +3,7 @@ package model3d
 import (
 	"math"
 
-	"github.com/InfSein/xiv-data-viewer/internal/sqpack"
+	"github.com/InfSein/xiv-explorer/internal/sqpack"
 )
 
 // ShaderKind 标识渲染器应采用的 FF14 材质着色分支。

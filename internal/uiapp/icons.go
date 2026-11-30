@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"sync"
 
-	"github.com/InfSein/xiv-data-viewer/internal/gamedata"
-	"github.com/InfSein/xiv-data-viewer/resources"
+	"github.com/InfSein/xiv-explorer/internal/gamedata"
+	"github.com/InfSein/xiv-explorer/resources"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )

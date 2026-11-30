@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/InfSein/xiv-data-viewer/internal/gamedata"
-	"github.com/InfSein/xiv-data-viewer/internal/sqpack"
+	"github.com/InfSein/xiv-explorer/internal/gamedata"
+	"github.com/InfSein/xiv-explorer/internal/sqpack"
 )
 
 var (

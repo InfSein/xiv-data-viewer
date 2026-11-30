@@ -6,9 +6,9 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/InfSein/xiv-data-viewer/internal/gamedata"
-	"github.com/InfSein/xiv-data-viewer/internal/snapshot"
-	"github.com/InfSein/xiv-data-viewer/internal/sqpack"
+	"github.com/InfSein/xiv-explorer/internal/gamedata"
+	"github.com/InfSein/xiv-explorer/internal/snapshot"
+	"github.com/InfSein/xiv-explorer/internal/sqpack"
 )
 
 type cachedLatestAdditions struct {

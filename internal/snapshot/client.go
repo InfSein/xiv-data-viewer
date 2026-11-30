@@ -54,7 +54,7 @@ func NewClient(opts ClientOptions) *Client {
 	}
 	ua := strings.TrimSpace(opts.UserAgent)
 	if ua == "" {
-		ua = "XIV-Data-Viewer"
+		ua = "FFXIV-Explorer"
 	}
 	return &Client{
 		catalogURL: catalogURL,

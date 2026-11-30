@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/InfSein/xiv-data-viewer/internal/config"
-	"github.com/InfSein/xiv-data-viewer/internal/gamedata"
-	"github.com/InfSein/xiv-data-viewer/internal/sqpack"
+	"github.com/InfSein/xiv-explorer/internal/config"
+	"github.com/InfSein/xiv-explorer/internal/gamedata"
+	"github.com/InfSein/xiv-explorer/internal/sqpack"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )

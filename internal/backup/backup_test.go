@@ -12,11 +12,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/InfSein/xiv-data-viewer/internal/config"
-	"github.com/InfSein/xiv-data-viewer/internal/gamedata"
-	"github.com/InfSein/xiv-data-viewer/internal/i18n"
-	"github.com/InfSein/xiv-data-viewer/internal/snapshot"
-	"github.com/InfSein/xiv-data-viewer/internal/sqpack"
+	"github.com/InfSein/xiv-explorer/internal/config"
+	"github.com/InfSein/xiv-explorer/internal/gamedata"
+	"github.com/InfSein/xiv-explorer/internal/i18n"
+	"github.com/InfSein/xiv-explorer/internal/snapshot"
+	"github.com/InfSein/xiv-explorer/internal/sqpack"
 	"github.com/klauspost/compress/zstd"
 )
 
@@ -799,8 +799,12 @@ func TestRealSameVersionZeroDiffAcrossAllUILanguages(t *testing.T) {
 	if err != nil {
 		t.Skip("无法定位用户配置目录")
 	}
-	snapDir := filepath.Join(cfgDir, "xiv-data-viewer", "snapshots")
+	snapDir := filepath.Join(cfgDir, "xiv-explorer", "snapshots")
 	locals, err := snapshot.ListLocalSnapshots(snapDir)
+	if err != nil || len(locals) == 0 {
+		snapDir = filepath.Join(cfgDir, "xiv-data-viewer", "snapshots")
+		locals, err = snapshot.ListLocalSnapshots(snapDir)
+	}
 	if err != nil || len(locals) == 0 {
 		t.Skip("本地未下载 .xivsnap 快照，跳过真实同版本零差异回归测试")
 	}

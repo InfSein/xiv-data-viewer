@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/InfSein/xiv-data-viewer/internal/config"
+	"github.com/InfSein/xiv-explorer/internal/config"
 )
 
 func buildSyntheticTex(format uint32, w, h int, payload []byte) []byte {

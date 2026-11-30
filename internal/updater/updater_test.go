@@ -74,17 +74,17 @@ func TestCheckLatestFromAPI(t *testing.T) {
 		defaultExeName: makeFakePE("new-v2.2.0"),
 		"README.md":    []byte("v2.2.0"),
 	})
-	assetName := "xiv-data-viewer-portable-2.2.0-windows-amd64.zip"
+	assetName := "xiv-explorer-portable-2.2.0-windows-amd64.zip"
 
 	var srv *httptest.Server
 	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/repos/InfSein/xiv-data-viewer/releases/latest":
+		case "/repos/InfSein/xiv-explorer/releases/latest":
 			_ = json.NewEncoder(w).Encode(githubReleaseDTO{
 				TagName:     "v2.2.0",
-				Name:        "XIV Data Viewer v2.2.0",
+				Name:        "FFXIV Explorer v2.2.0",
 				Body:        "## 更新内容\n- 新增内置更新功能",
-				HTMLURL:     srv.URL + "/InfSein/xiv-data-viewer/releases/tag/v2.2.0",
+				HTMLURL:     srv.URL + "/InfSein/xiv-explorer/releases/tag/v2.2.0",
 				PublishedAt: "2026-11-25T10:00:00Z",
 				Assets: []githubAssetDTO{
 					{
@@ -150,22 +150,22 @@ func TestCheckLatestRateLimitFallback(t *testing.T) {
 	zipBytes, zipSHA := buildTestPortableZip(t, map[string][]byte{
 		defaultExeName: makeFakePE("new-v2.3.0"),
 	})
-	assetName := "xiv-data-viewer-portable-2.3.0-windows-amd64.zip"
+	assetName := "xiv-explorer-portable-2.3.0-windows-amd64.zip"
 	sumsBody := fmt.Sprintf("%s  %s\n", zipSHA, assetName)
 
 	var srv *httptest.Server
 	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/repos/InfSein/xiv-data-viewer/releases/latest":
+		case "/repos/InfSein/xiv-explorer/releases/latest":
 			w.WriteHeader(http.StatusForbidden)
 			_, _ = w.Write([]byte(`{"message":"API rate limit exceeded"}`))
-		case "/InfSein/xiv-data-viewer/releases/latest":
-			http.Redirect(w, r, srv.URL+"/InfSein/xiv-data-viewer/releases/tag/v2.3.0", http.StatusFound)
-		case "/InfSein/xiv-data-viewer/releases/tag/v2.3.0":
+		case "/InfSein/xiv-explorer/releases/latest":
+			http.Redirect(w, r, srv.URL+"/InfSein/xiv-explorer/releases/tag/v2.3.0", http.StatusFound)
+		case "/InfSein/xiv-explorer/releases/tag/v2.3.0":
 			w.WriteHeader(http.StatusOK)
-		case "/InfSein/xiv-data-viewer/releases/download/v2.3.0/" + checksumsAsset:
+		case "/InfSein/xiv-explorer/releases/download/v2.3.0/" + checksumsAsset:
 			_, _ = w.Write([]byte(sumsBody))
-		case "/InfSein/xiv-data-viewer/releases/download/v2.3.0/" + assetName:
+		case "/InfSein/xiv-explorer/releases/download/v2.3.0/" + assetName:
 			_, _ = w.Write(zipBytes)
 		default:
 			http.NotFound(w, r)
@@ -215,7 +215,7 @@ func TestDownloadAndInstallSuccessAndPreservesUninstaller(t *testing.T) {
 		"README.md":    []byte("new-readme"),
 		"icon.png":     []byte("png-data"),
 	})
-	assetName := "xiv-data-viewer-portable-2.2.0-windows-amd64.zip"
+	assetName := "xiv-explorer-portable-2.2.0-windows-amd64.zip"
 	sumsText := fmt.Sprintf("%s  %s\n", zipSHA, assetName)
 
 	var srv *httptest.Server
@@ -291,7 +291,7 @@ func TestDownloadAndInstallChecksumMismatchDoesNotTouchApp(t *testing.T) {
 	zipBytes, _ := buildTestPortableZip(t, map[string][]byte{
 		defaultExeName: makeFakePE("tampered-v2.2.0"),
 	})
-	assetName := "xiv-data-viewer-portable-2.2.0-windows-amd64.zip"
+	assetName := "xiv-explorer-portable-2.2.0-windows-amd64.zip"
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write(zipBytes)
@@ -411,8 +411,8 @@ func TestCanSelfUpdateAndCleanupLeftovers(t *testing.T) {
 		}
 	}
 
-	staleOld := filepath.Join(dir, ".XIV Data Viewer.exe.old-999999")
-	curOld := filepath.Join(dir, fmt.Sprintf(".XIV Data Viewer.exe.old-%d", os.Getpid()))
+	staleOld := filepath.Join(dir, ".FFXIV Explorer.exe.old-999999")
+	curOld := filepath.Join(dir, fmt.Sprintf(".FFXIV Explorer.exe.old-%d", os.Getpid()))
 	staleStage := filepath.Join(dir, ".xiv-update-stale")
 	_ = os.WriteFile(staleOld, []byte("old"), 0o644)
 	_ = os.WriteFile(curOld, []byte("cur"), 0o644)

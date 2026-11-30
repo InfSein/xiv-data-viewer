@@ -27,14 +27,14 @@ import (
 
 const (
 	// DefaultRepo 是应用公开托管并发布 GitHub Release 的仓库路径。
-	DefaultRepo = "InfSein/xiv-data-viewer"
+	DefaultRepo = "InfSein/xiv-explorer"
 	// DefaultAPIBaseURL 是 GitHub REST API 根地址。
 	DefaultAPIBaseURL = "https://api.github.com"
 	// DefaultWebBaseURL 是 GitHub 网页与 Release 下载根地址。
 	DefaultWebBaseURL = "https://github.com"
 
-	defaultAppSlug    = "xiv-data-viewer"
-	defaultExeName    = "XIV Data Viewer.exe"
+	defaultAppSlug    = "xiv-explorer"
+	defaultExeName    = "FFXIV Explorer.exe"
 	checksumsAsset    = "SHA256SUMS.txt"
 	maxManifestBytes  = 2 << 20   // 2 MiB
 	maxChecksumsBytes = 1 << 20   // 1 MiB
@@ -497,7 +497,7 @@ func (c *Client) fetchLatestReleaseViaWebFallback(ctx context.Context) (*Release
 	return &ReleaseInfo{
 		Version:      ver,
 		TagName:      tag,
-		Name:         "XIV Data Viewer " + tag,
+		Name:         "FFXIV Explorer " + tag,
 		HTMLURL:      c.webBaseURL + "/" + c.repo + "/releases/tag/" + url.PathEscape(tag),
 		AssetName:    assetName,
 		AssetURL:     c.webBaseURL + "/" + c.repo + "/releases/download/" + url.PathEscape(tag) + "/" + url.PathEscape(assetName),
@@ -535,7 +535,7 @@ func (c *Client) userAgent() string {
 	}
 	// GitHub CDN 要求 User-Agent 仅包含 ASCII 字符。
 	var b strings.Builder
-	b.WriteString("xiv-data-viewer/")
+	b.WriteString("xiv-explorer/")
 	for i := 0; i < len(ver); i++ {
 		if ver[i] >= 0x20 && ver[i] <= 0x7e {
 			b.WriteByte(ver[i])

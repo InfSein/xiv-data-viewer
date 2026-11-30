@@ -1,4 +1,4 @@
-# XIV Data Viewer
+# FFXIV Explorer
 
 **Languages:** [简体中文](../README.md) | [English](README.en.md) | **日本語**
 
@@ -10,7 +10,7 @@
 
 ## ダウンロード
 
-[Release](https://github.com/InfSein/xiv-data-viewer/releases) からダウンロードしてください。
+[Release](https://github.com/InfSein/xiv-explorer/releases) からダウンロードしてください。
 
 ---
 
@@ -22,8 +22,8 @@
 
 ### 2. リポジトリのクローン
 ```bash
-git clone https://github.com/InfSein/xiv-data-viewer
-cd xiv-data-viewer
+git clone https://github.com/InfSein/xiv-explorer
+cd xiv-explorer
 git submodule update --init
 ```
 

@@ -27,10 +27,10 @@ description: >-
 ## 3. 拉取快照仓库并准备上一版基准快照（提取变动旧图标）
 
 1. 在系统临时目录创建独立工作目录（例如 `$env:TEMP\xiv-snap-pub-<随机ID>`），克隆 `https://github.com/InfSein/xiv-data-snapshots.git` 的 `main` 分支，读取现有 `catalog.json`（统一版本号 `versions` 结构）。
-2. 在本地维护者缓存目录（`$env:LOCALAPPDATA\xiv-data-viewer-packer\prev-snapshots`）中准备各目标区服的「上一版本快照」（即 `catalog.json` 的 `versions` 中 `patch != <patch>` 且包含对应 `cn`/`global` 资产的最新条目）：
+2. 在本地维护者缓存目录（`$env:LOCALAPPDATA\xiv-explorer-packer\prev-snapshots`）中准备各目标区服的「上一版本快照」（即 `catalog.json` 的 `versions` 中 `patch != <patch>` 且包含对应 `cn`/`global` 资产的最新条目）：
    - 若上一版本快照已存在于 `prev-snapshots`，直接复用；
    - 否则按 `asset.downloadUrl`（或 `gh release download`）下载到本地缓存，供本次打包器传入 `-prev-cn` / `-prev-global`，从而仅抽取变动/移除的旧图标缩略图封入新快照。
-3. 维护者本地去重图标缓存目录默认位于 `$env:LOCALAPPDATA\xiv-data-viewer-packer\icon-cache`。若是首次运行且该缓存目录为空、同时检测到 `%APPDATA%\xiv-data-viewer\backups\icon_blobs.dat` 存在，可传入 `-seed-blobs "$env:APPDATA\xiv-data-viewer\backups"` 一次性迁移历史图标缩略图。
+3. 维护者本地去重图标缓存目录默认位于 `$env:LOCALAPPDATA\xiv-explorer-packer\icon-cache`。若是首次运行且该缓存目录为空、同时检测到 `%APPDATA%\xiv-data-viewer\backups\icon_blobs.dat` 存在，可传入 `-seed-blobs "$env:APPDATA\xiv-data-viewer\backups"` 一次性迁移历史图标缩略图。
 
 ## 4. 只读打包 `.xivsnap` 快照文件
 
@@ -56,7 +56,7 @@ go run ./cmd/pack-snapshot `
 
 ## 5. 发布统一版本 GitHub Release (`v<patch>`) 并更新 `catalog.json`
 
-1. 将生成的 `.xivsnap` 文件复制一份留存到 `$env:LOCALAPPDATA\xiv-data-viewer-packer\prev-snapshots\`，便于下次发新补丁时秒级复用。
+1. 将生成的 `.xivsnap` 文件复制一份留存到 `$env:LOCALAPPDATA\xiv-explorer-packer\prev-snapshots\`，便于下次发新补丁时秒级复用。
 2. 所有同版本区服资产统一挂载在同一个 GitHub Release 标签 **`v<patch>`**（例如 `v7.58`）下：
    - 先检测 `gh release view v<patch> -R InfSein/xiv-data-snapshots`：
      - 已存在（例如先前发过国际服，本次补发国服）：使用 `gh release upload v<patch> <snapFiles...> <sumPath> --clobber -R InfSein/xiv-data-snapshots` 追加/覆盖上传，并更新 Release 说明；

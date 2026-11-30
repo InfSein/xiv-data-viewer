@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/InfSein/xiv-data-viewer/internal/i18n"
+	"github.com/InfSein/xiv-explorer/internal/i18n"
 	"github.com/egoist/mygo/ui"
 )
 

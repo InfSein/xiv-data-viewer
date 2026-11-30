@@ -5,7 +5,7 @@ import (
 	"io/fs"
 	"strings"
 
-	"github.com/InfSein/xiv-data-viewer/internal/i18n"
+	"github.com/InfSein/xiv-explorer/internal/i18n"
 )
 
 // CategoryKind 表示 Keep a Changelog 条目的标准语义分类。

@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/InfSein/xiv-data-viewer/internal/config"
-	"github.com/InfSein/xiv-data-viewer/internal/sqpack"
+	"github.com/InfSein/xiv-explorer/internal/config"
+	"github.com/InfSein/xiv-explorer/internal/sqpack"
 )
 
 func TestFormatCSVCell(t *testing.T) {

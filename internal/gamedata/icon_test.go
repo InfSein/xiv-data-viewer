@@ -3,7 +3,7 @@ package gamedata
 import (
 	"testing"
 
-	"github.com/InfSein/xiv-data-viewer/internal/sqpack"
+	"github.com/InfSein/xiv-explorer/internal/sqpack"
 )
 
 func TestBuildIconIndexGroupingAndSearch(t *testing.T) {

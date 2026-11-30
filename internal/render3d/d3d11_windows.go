@@ -10,7 +10,7 @@ import (
 	"syscall"
 	"unsafe"
 
-	"github.com/InfSein/xiv-data-viewer/internal/model3d"
+	"github.com/InfSein/xiv-explorer/internal/model3d"
 	"golang.org/x/sys/windows"
 )
 

@@ -4,7 +4,7 @@ import (
 	"image"
 	"math"
 
-	"github.com/InfSein/xiv-data-viewer/internal/model3d"
+	"github.com/InfSein/xiv-explorer/internal/model3d"
 )
 
 // RenderOptions 控制单帧 3D 离屏渲染的分辨率与影棚明暗主题。

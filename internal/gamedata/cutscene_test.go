@@ -6,8 +6,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/InfSein/xiv-data-viewer/internal/config"
-	"github.com/InfSein/xiv-data-viewer/internal/i18n"
+	"github.com/InfSein/xiv-explorer/internal/config"
+	"github.com/InfSein/xiv-explorer/internal/i18n"
 )
 
 func TestBuildQuestCutsceneLinksAndFilter(t *testing.T) {

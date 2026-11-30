@@ -12,8 +12,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/InfSein/xiv-data-viewer/internal/i18n"
-	"github.com/InfSein/xiv-data-viewer/internal/sqpack"
+	"github.com/InfSein/xiv-explorer/internal/i18n"
+	"github.com/InfSein/xiv-explorer/internal/sqpack"
 )
 
 // ExportLangInfo 描述单个可导出语言的标识与所属客户端。

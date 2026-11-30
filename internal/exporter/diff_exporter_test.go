@@ -17,11 +17,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/InfSein/xiv-data-viewer/internal/backup"
-	"github.com/InfSein/xiv-data-viewer/internal/gamedata"
-	"github.com/InfSein/xiv-data-viewer/internal/i18n"
-	"github.com/InfSein/xiv-data-viewer/internal/snapshot"
-	"github.com/InfSein/xiv-data-viewer/internal/sqpack"
+	"github.com/InfSein/xiv-explorer/internal/backup"
+	"github.com/InfSein/xiv-explorer/internal/gamedata"
+	"github.com/InfSein/xiv-explorer/internal/i18n"
+	"github.com/InfSein/xiv-explorer/internal/snapshot"
+	"github.com/InfSein/xiv-explorer/internal/sqpack"
 )
 
 func makeTestPNGBytes(t *testing.T, w, h int, c color.RGBA) []byte {

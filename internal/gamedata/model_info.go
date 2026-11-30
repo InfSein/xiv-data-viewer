@@ -5,7 +5,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/InfSein/xiv-data-viewer/internal/sqpack"
+	"github.com/InfSein/xiv-explorer/internal/sqpack"
 )
 
 // ModelPreviewKind 标识可进行 3D 模型预览的数据类型。

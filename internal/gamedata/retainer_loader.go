@@ -3,8 +3,8 @@ package gamedata
 import (
 	"sort"
 
-	"github.com/InfSein/xiv-data-viewer/internal/i18n"
-	"github.com/InfSein/xiv-data-viewer/internal/sqpack"
+	"github.com/InfSein/xiv-explorer/internal/i18n"
+	"github.com/InfSein/xiv-explorer/internal/sqpack"
 )
 
 // RawRetainerVenture 保存单个道具对应的雇员定向筹集委托索引记录。

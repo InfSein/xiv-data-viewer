@@ -1,4 +1,4 @@
-# XIV Data Viewer
+# FFXIV Explorer
 
 **Languages:** [简体中文](../README.md) | **English** | [日本語](README.ja.md)
 
@@ -10,7 +10,7 @@ A local desktop client for parsing and viewing FINAL FANTASY XIV game data, buil
 
 ## Download
 
-Please download the latest version from [Releases](https://github.com/InfSein/xiv-data-viewer/releases).
+Please download the latest version from [Releases](https://github.com/InfSein/xiv-explorer/releases).
 
 ---
 
@@ -22,8 +22,8 @@ Please download the latest version from [Releases](https://github.com/InfSein/xi
 
 ### 2. Clone the Repository
 ```bash
-git clone https://github.com/InfSein/xiv-data-viewer
-cd xiv-data-viewer
+git clone https://github.com/InfSein/xiv-explorer
+cd xiv-explorer
 git submodule update --init
 ```
 

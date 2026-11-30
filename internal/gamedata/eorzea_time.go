@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/InfSein/xiv-data-viewer/internal/i18n"
+	"github.com/InfSein/xiv-explorer/internal/i18n"
 )
 
 // eorzeaMultiplier 表示艾欧泽亚时间与现实时间换算比例（1 艾欧泽亚日 = 70 现实分钟）。

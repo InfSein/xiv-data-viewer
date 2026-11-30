@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/InfSein/xiv-data-viewer/internal/config"
+	"github.com/InfSein/xiv-explorer/internal/config"
 )
 
 func TestIconPathsAndGroupHelpers(t *testing.T) {

@@ -5,9 +5,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/InfSein/xiv-data-viewer/internal/config"
-	"github.com/InfSein/xiv-data-viewer/internal/exporter"
-	"github.com/InfSein/xiv-data-viewer/internal/updater"
+	"github.com/InfSein/xiv-explorer/internal/config"
+	"github.com/InfSein/xiv-explorer/internal/exporter"
+	"github.com/InfSein/xiv-explorer/internal/updater"
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 )

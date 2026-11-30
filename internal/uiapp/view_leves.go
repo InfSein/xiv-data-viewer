@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/InfSein/xiv-data-viewer/internal/config"
-	"github.com/InfSein/xiv-data-viewer/internal/gamedata"
+	"github.com/InfSein/xiv-explorer/internal/config"
+	"github.com/InfSein/xiv-explorer/internal/gamedata"
 	"github.com/egoist/mygo/ui"
 )
 

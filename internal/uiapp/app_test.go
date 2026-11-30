@@ -20,12 +20,12 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/InfSein/xiv-data-viewer/internal/backup"
-	"github.com/InfSein/xiv-data-viewer/internal/config"
-	"github.com/InfSein/xiv-data-viewer/internal/gamedata"
-	"github.com/InfSein/xiv-data-viewer/internal/i18n"
-	"github.com/InfSein/xiv-data-viewer/internal/sqpack"
-	"github.com/InfSein/xiv-data-viewer/internal/updater"
+	"github.com/InfSein/xiv-explorer/internal/backup"
+	"github.com/InfSein/xiv-explorer/internal/config"
+	"github.com/InfSein/xiv-explorer/internal/gamedata"
+	"github.com/InfSein/xiv-explorer/internal/i18n"
+	"github.com/InfSein/xiv-explorer/internal/sqpack"
+	"github.com/InfSein/xiv-explorer/internal/updater"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -1199,7 +1199,7 @@ func TestTopLeftBrandTitleAndVersion(t *testing.T) {
 
 	// 2. 引导页左上角标题与版本验证
 	ttSetup := ui.NewTester(app.View, 1366, 768)
-	if ttSetup.HasText("艾欧泽亚数据工作台") {
+	if ttSetup.HasText("艾欧泽亚数据工作台") || ttSetup.HasText("XIV Data Viewer") {
 		t.Fatalf("引导页仍包含旧标题文案: %v", ttSetup.Texts())
 	}
 	setupTitleRect, okSetupTitle := ttSetup.Find(appBrandTitle)
@@ -1217,7 +1217,7 @@ func TestTopLeftBrandTitleAndVersion(t *testing.T) {
 	app.tab = tabWorkbench
 
 	ttReady := ui.NewTester(app.View, 1366, 768)
-	if ttReady.HasText("艾欧泽亚数据工作台") {
+	if ttReady.HasText("艾欧泽亚数据工作台") || ttReady.HasText("XIV Data Viewer") {
 		t.Fatalf("主工作台仍包含旧标题文案: %v", ttReady.Texts())
 	}
 	btnRect, okBtn := ttReady.Find(appBrandTitle)
@@ -2191,7 +2191,7 @@ func makeTestPortableZip(t *testing.T, exePayload []byte) ([]byte, string) {
 	t.Helper()
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
-	w, err := zw.Create("XIV Data Viewer.exe")
+	w, err := zw.Create("FFXIV Explorer.exe")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -2228,7 +2228,7 @@ func newReadyUpdateTestApp(t *testing.T, dataDir, appVer string) *App {
 
 func TestManualCheckUpdateMenuAndModalFlows(t *testing.T) {
 	installDir := t.TempDir()
-	exePath := filepath.Join(installDir, "XIV Data Viewer.exe")
+	exePath := filepath.Join(installDir, "FFXIV Explorer.exe")
 	oldPE := makeTestPEBytes("v2.1.0")
 	if err := os.WriteFile(exePath, oldPE, 0o755); err != nil {
 		t.Fatal(err)
@@ -2236,24 +2236,24 @@ func TestManualCheckUpdateMenuAndModalFlows(t *testing.T) {
 
 	newPE := makeTestPEBytes("v2.2.0")
 	zipBytes, zipSHA := makeTestPortableZip(t, newPE)
-	assetName := "xiv-data-viewer-portable-2.2.0-windows-amd64.zip"
+	assetName := "xiv-explorer-portable-2.2.0-windows-amd64.zip"
 
 	var mode string
 	var srv *httptest.Server
 	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/repos/InfSein/xiv-data-viewer/releases/latest":
+		case "/repos/InfSein/xiv-explorer/releases/latest":
 			switch mode {
 			case "error":
 				w.WriteHeader(http.StatusInternalServerError)
 			case "latest":
 				_ = json.NewEncoder(w).Encode(map[string]any{
 					"tag_name":     "v2.1.0",
-					"name":         "XIV Data Viewer v2.1.0",
+					"name":         "FFXIV Explorer v2.1.0",
 					"html_url":     srv.URL + "/releases/tag/v2.1.0",
 					"published_at": "2026-11-24T10:00:00Z",
 					"assets": []map[string]any{{
-						"name":                 "xiv-data-viewer-portable-2.1.0-windows-amd64.zip",
+						"name":                 "xiv-explorer-portable-2.1.0-windows-amd64.zip",
 						"size":                 len(zipBytes),
 						"browser_download_url": srv.URL + "/dl/" + assetName,
 						"digest":               "sha256:" + zipSHA,
@@ -2262,7 +2262,7 @@ func TestManualCheckUpdateMenuAndModalFlows(t *testing.T) {
 			case "available":
 				_ = json.NewEncoder(w).Encode(map[string]any{
 					"tag_name":     "v2.2.0",
-					"name":         "XIV Data Viewer v2.2.0",
+					"name":         "FFXIV Explorer v2.2.0",
 					"body":         "## 更新内容\n- 支持应用内置自动更新",
 					"html_url":     srv.URL + "/releases/tag/v2.2.0",
 					"published_at": "2026-11-25T12:00:00Z",
@@ -2370,19 +2370,19 @@ func TestSilentStartupUpdateSuccessAndSilentRollback(t *testing.T) {
 	// 子用例 1：静默更新过程中出错（哈希不匹配/网络异常）时静默中断回滚，不打扰用户
 	t.Run("silent error rolls back without disturbing user", func(t *testing.T) {
 		installDir := t.TempDir()
-		exePath := filepath.Join(installDir, "XIV Data Viewer.exe")
+		exePath := filepath.Join(installDir, "FFXIV Explorer.exe")
 		oldPE := makeTestPEBytes("v2.1.0")
 		if err := os.WriteFile(exePath, oldPE, 0o755); err != nil {
 			t.Fatal(err)
 		}
 
 		zipBytes, _ := makeTestPortableZip(t, makeTestPEBytes("corrupt-v2.2.0"))
-		assetName := "xiv-data-viewer-portable-2.2.0-windows-amd64.zip"
+		assetName := "xiv-explorer-portable-2.2.0-windows-amd64.zip"
 
 		var srv *httptest.Server
 		srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			switch r.URL.Path {
-			case "/repos/InfSein/xiv-data-viewer/releases/latest":
+			case "/repos/InfSein/xiv-explorer/releases/latest":
 				_ = json.NewEncoder(w).Encode(map[string]any{
 					"tag_name": "v2.2.0",
 					"assets": []map[string]any{{
@@ -2433,7 +2433,7 @@ func TestSilentStartupUpdateSuccessAndSilentRollback(t *testing.T) {
 	// 子用例 2：静默更新成功下载并替换后，在左下角显示重启按钮
 	t.Run("silent success shows bottom-left restart button", func(t *testing.T) {
 		installDir := t.TempDir()
-		exePath := filepath.Join(installDir, "XIV Data Viewer.exe")
+		exePath := filepath.Join(installDir, "FFXIV Explorer.exe")
 		oldPE := makeTestPEBytes("v2.1.0")
 		if err := os.WriteFile(exePath, oldPE, 0o755); err != nil {
 			t.Fatal(err)
@@ -2441,12 +2441,12 @@ func TestSilentStartupUpdateSuccessAndSilentRollback(t *testing.T) {
 
 		newPE := makeTestPEBytes("v2.2.0")
 		zipBytes, zipSHA := makeTestPortableZip(t, newPE)
-		assetName := "xiv-data-viewer-portable-2.2.0-windows-amd64.zip"
+		assetName := "xiv-explorer-portable-2.2.0-windows-amd64.zip"
 
 		var srv *httptest.Server
 		srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			switch r.URL.Path {
-			case "/repos/InfSein/xiv-data-viewer/releases/latest":
+			case "/repos/InfSein/xiv-explorer/releases/latest":
 				_ = json.NewEncoder(w).Encode(map[string]any{
 					"tag_name": "v2.2.0",
 					"assets": []map[string]any{{

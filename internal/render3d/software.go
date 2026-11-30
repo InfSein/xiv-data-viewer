@@ -6,7 +6,7 @@ import (
 	"runtime"
 	"sync"
 
-	"github.com/InfSein/xiv-data-viewer/internal/model3d"
+	"github.com/InfSein/xiv-explorer/internal/model3d"
 )
 
 // SoftwareRenderer 提供跨平台纯 Go 多核并发软件光栅化 PBR 渲染器（无 GPU 或 CI 无头环境自动回退）。

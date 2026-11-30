@@ -11,7 +11,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/InfSein/xiv-data-viewer/internal/sqpack"
+	"github.com/InfSein/xiv-explorer/internal/sqpack"
 )
 
 type blobLoc struct {

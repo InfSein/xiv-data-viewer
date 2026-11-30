@@ -123,7 +123,7 @@ jobs:
 
           mkdir -p "$RELEASE_DIR" "$STAGE"
           cp "$OUT_DIR/${SLUG}-setup-${VERSION}-${ARCH}.exe" "$RELEASE_DIR/"
-          cp "$OUT_DIR/XIV Data Viewer.exe" "$STAGE/"
+          cp "$OUT_DIR/FFXIV Explorer.exe" "$STAGE/"
           cp "$OUT_DIR/icon.png" "$STAGE/" 2>/dev/null || true
           cp README.md "$STAGE/"
           (cd "$STAGE" && zip -9 -r "../../${RELEASE_DIR}/${SLUG}-portable-${VERSION}-windows-${ARCH}.zip" .)
@@ -165,7 +165,7 @@ jobs:
           cat > release-notes.md <<EOF
           ## Release ${TAG}
 
-          Please read our [CHANGELOG.md](https://github.com/InfSein/xiv-data-viewer/blob/master/CHANGELOG.md) for more details.
+          Please read our [CHANGELOG.md](https://github.com/InfSein/xiv-explorer/blob/master/CHANGELOG.md) for more details.
 
           ### 我该下载哪个文件?
           - **Windows**: \`${SLUG}-setup-${VERSION}-amd64.exe\`
@@ -179,7 +179,7 @@ jobs:
             echo "Release ${TAG} 已存在，更新附件与发布说明..."
             gh release upload "$TAG" release-assets/* --repo "$GITHUB_REPOSITORY" --clobber
             gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" \
-              --title "XIV Data Viewer ${TAG}" \
+              --title "FFXIV Explorer ${TAG}" \
               --notes-file release-notes.md \
               --target "$COMMIT_SHA"
           else
@@ -191,7 +191,7 @@ jobs:
             gh release create "$TAG" release-assets/* \
               --repo "$GITHUB_REPOSITORY" \
               --target "$COMMIT_SHA" \
-              --title "XIV Data Viewer ${TAG}" \
+              --title "FFXIV Explorer ${TAG}" \
               --notes-file release-notes.md \
               --generate-notes \
               $PRE_FLAG

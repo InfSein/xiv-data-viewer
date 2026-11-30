@@ -6,7 +6,7 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/InfSein/xiv-data-viewer/internal/sqpack"
+	"github.com/InfSein/xiv-explorer/internal/sqpack"
 )
 
 // Loader 管理本地客户端 3D 模型、材质、贴图、染色模板与角色元数据的只读加载与有界缓存。

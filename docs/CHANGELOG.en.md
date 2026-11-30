@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+## [2.8.1] - 2026-11-30
+
+### Changed
+- **Application Rename**: Officially renamed the application to **FFXIV Explorer** (and the project repository to `xiv-explorer`).
+- **Automatic Data Migration**: Updated the app data directory to `xiv-explorer`, automatically migrating existing settings, favorites, history, and cached snapshots on first launch.
+
 ## [2.8.0] - 2026-11-29
 
 ### Added

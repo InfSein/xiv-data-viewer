@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/InfSein/xiv-data-viewer/internal/changelog"
-	"github.com/InfSein/xiv-data-viewer/internal/i18n"
+	"github.com/InfSein/xiv-explorer/internal/changelog"
+	"github.com/InfSein/xiv-explorer/internal/i18n"
 	"github.com/egoist/mygo/ui"
 )
 

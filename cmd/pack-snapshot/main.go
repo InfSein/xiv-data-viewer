@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/InfSein/xiv-data-viewer/internal/config"
-	"github.com/InfSein/xiv-data-viewer/internal/snapshot"
+	"github.com/InfSein/xiv-explorer/internal/config"
+	"github.com/InfSein/xiv-explorer/internal/snapshot"
 	"github.com/klauspost/compress/zstd"
 )
 
@@ -90,7 +90,7 @@ func main() {
 	iconCacheDir := strings.TrimSpace(*iconCacheFlag)
 	if iconCacheDir == "" {
 		if baseCache, err := os.UserCacheDir(); err == nil && baseCache != "" {
-			iconCacheDir = filepath.Join(baseCache, "xiv-data-viewer-packer", "icon-cache")
+			iconCacheDir = filepath.Join(baseCache, "xiv-explorer-packer", "icon-cache")
 		}
 	}
 	if iconCacheDir != "" && strings.TrimSpace(*seedBlobsFlag) != "" {
