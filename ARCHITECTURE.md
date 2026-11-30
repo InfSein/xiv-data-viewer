@@ -37,6 +37,7 @@
 | `internal/gamedata/mount_loader.go` | 解析 `Mount`、`MountTransient`、`MountAction`、`Action`，构建坐骑图鉴、乘员数、浮空/原地/隐藏头部属性、专属技能、骑乘 BGM 联动及召唤道具反查索引。 |
 | `internal/gamedata/companion_loader.go` | 解析 `Companion`、`CompanionTransient`、`CompanionMove`、`MinionRace`、`MinionSkillType`，构建宠物图鉴、种族/行为分类、萌宠之王战斗属性/特技/特效标签及召唤道具反查索引。 |
 | `internal/gamedata/tripletriad_loader.go` | 解析 `TripleTriadCard`、`TripleTriadCardResident`、`TripleTriadCardRarity`、`TripleTriadCardType`、`TripleTriadCardObtain`、`TripleTriad`、`TripleTriadRule` 及 `ENpcBase`/`PreHandler`/`TopicSelect`，构建九宫幻卡四向数值、图鉴编号、金碟币回收、获取来源定位及可掉落该卡的对局 NPC 列表。 |
+| `internal/gamedata/action_loader.go` | 解析 `ClassJob`、`ClassJobCategory`、`Action`、`ActionTransient`、`ActionCategory`、`ActionIndirection`、`ClassJobActionUI`、`ReplaceAction`、`PvPActionSort`、`PvPBaseParamValue`、`Trait`、`TraitTransient`、`CraftAction` 与 `AozAction*`，实现技能说明动态条件表达式求值，并按职能分组构建全部可玩职业的 PvE（基职/特职/职能/特性）与 PvP（一般/极限技相关/共通/职能 + 对战加速）技能组索引。 |
 | `internal/gamedata/collectables_loader.go` | 解析 `CollectablesShop` 收藏品交易、`SatisfactionNpc`/`SatisfactionSupply` 老主顾及 `HWDCrafterSupply` 苍天街供货三档价值与工票双向索引。 |
 | `internal/gamedata/music_loader.go` | 解析 `BGM`、`BGMSituation`、`BGMSwitch`、`BGMSystemDefine`、`WeddingBGM` 与 `Orchestrion*` 乐谱，联动区域、副本、坐骑、FATE/GATE、理符与乐谱物品，并提供并发 BGM 摘要计算。 |
 | `internal/gamedata/icon_loader.go` | 构建并合并国服/国际服有效图标总索引与每 1000 编号分组摘要（自动隐藏空分组并跳过空编号），关联物品/任务/成就/理符/副本/坐骑/宠物/幻卡反向引用。 |
@@ -70,6 +71,7 @@
 | `internal/uiapp/view_mounts.go` | 坐骑检索与阅读工作台（含内置页内搜索栏、多人/浮空/专属技能/骑乘音乐/召唤道具筛选、图鉴大图预览、参数指标、三段图鉴说明、召唤道具与骑乘 BGM 直跳及专属技能列表）。 |
 | `internal/uiapp/view_companions.go` | 宠物检索与阅读工作台（含内置页内搜索栏、种族与行为下拉筛选、范围攻击与萌宠之王特效筛选、图鉴大图预览、萌宠之王数值/特技、三段图鉴说明与召唤道具直跳）。 |
 | `internal/uiapp/view_tripletriad.go` | 九宫幻卡检索与阅读工作台（含内置页内搜索栏、星级与类型下拉筛选、EX/对局/副本/可兑换筛选、卡面大图与四向菱形数值面板、金碟币回收、说明、幻卡道具直跳、获取来源及可掉落 NPC 列表与地图定位）。 |
+| `internal/uiapp/view_actions.go` | 「数据 / 技能」三栏工作台（左侧按职能分组的可玩职业列表、中央支持 PvE 职业技能/职能技能/职业特性与 PvP 一般/极限技相关/共通/职能分组卡片网格、对战加速提示及跨职业检索、右侧完整咏唱/复唱/消耗/距离/范围指标、技能说明与习得任务/连击/衍生/替换直跳面板）。 |
 | `internal/uiapp/audio_player.go` | 基于 `mygo/audio` 与 `audio/vorbis` 的纯 Go Ogg Vorbis 音频流播放器，支持播放/暂停/停止、拖拽进度、循环区间、曲终自动切歌回调及音量与静音控制。 |
 | `internal/uiapp/view_music.go` | 「资源 / 音乐」双栏工作台（汇集游戏 BGM 与管弦乐琴曲目、超 50 条自动折叠的使用场景与关联任务/副本/坐骑直跳、内置试听播放器、循环控制、收藏与加入播放列表浮层及 `.ogg`/`.scd` 导出，支持复用展示详情）。 |
 | `internal/uiapp/view_playlists.go` | 「工具 / 列表播放」双栏播放列表管理与队列播放工作台（最多 5 个自定义播放列表，支持新建、上下排序、重命名、清空/删除确认、曲目排序与移除、播放全部及列表循环/随机播放/单曲循环，并与右上角全局迷你播放器实时联动）。 |
@@ -113,6 +115,7 @@
   ├──► view_mounts.go       (坐骑检索与详情 + 图鉴大图 + 乘员/技能 + 道具/骑乘音乐直跳)
   ├──► view_companions.go   (宠物检索与详情 + 图鉴大图 + 萌宠之王属性与特技 + 道具直跳)
   ├──► view_tripletriad.go  (九宫幻卡检索与详情 + 卡面大图与四向数值 + 获取来源与对局 NPC)
+  ├──► view_actions.go      (职业技能与特性工作台 + PvE/PvP 分组卡片网格 + 咏唱/复唱/距离/范围与关联直跳)
   ├──► view_music.go        (BGM 与管弦乐琴检索、场景出处、audio_player 试听、收藏与导出)
   ├──► view_icons.go        (每 1000 编号图标分组、虚拟化网格、变体预览、引用反查与 SaintCoinach 导出)
   ├──► view_recent.go       (最近打开的物品/任务/理符/副本/坐骑/宠物/幻卡/音乐工作台，上限 500 条)

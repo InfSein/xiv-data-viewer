@@ -222,6 +222,12 @@ type Store struct {
 	TripleTriadCardByItem map[int]int
 	TripleTriadCardTypes  []TripleTriadCardTypeInfo
 
+	// 职业技能与特性索引
+	JobSkillGroups []JobSkillGroup
+	JobRosterByID  map[int]*JobSkillRoster
+	Actions        []JobActionEntry
+	ActionByID     map[int]JobActionEntry
+
 	// 3D 模型与试穿元数据索引（不计入版本对比）
 	ItemModelCols          ItemModelCols
 	EquipSlotMeta          map[int]EquipSlotMeta
@@ -345,6 +351,12 @@ type rawLangNoneSheets struct {
 	housingFurnitures            *sqpack.SchemaSheet
 	housingYardObjects           *sqpack.SchemaSheet
 	itemModelCols                ItemModelCols
+	actionIndirections           *sqpack.SchemaSheet
+	classJobActionUI             *sqpack.SchemaSubrowSheet
+	replaceActions               *sqpack.SchemaSubrowSheet
+	pvpActionSort                *sqpack.SchemaSubrowSheet
+	pvpBaseParamValues           *sqpack.SchemaSheet
+	aozActions                   *sqpack.SchemaSheet
 }
 
 type rawPrimaryLangSheets struct {
@@ -413,6 +425,26 @@ type rawPrimaryLangSheets struct {
 	ttRules                    *sqpack.SchemaSheet
 	addons                     *sqpack.SchemaSheet
 	actions                    *sqpack.SchemaSheet
+	actionsCn                  *sqpack.SchemaSheet
+	actionsEn                  *sqpack.SchemaSheet
+	actionsJa                  *sqpack.SchemaSheet
+	actionTransients           *sqpack.SchemaSheet
+	actionCategories           *sqpack.SchemaSheet
+	classJobsSchema            *sqpack.SchemaSheet
+	classJobsCn                *sqpack.SchemaSheet
+	classJobsEn                *sqpack.SchemaSheet
+	classJobsJa                *sqpack.SchemaSheet
+	classJobCategoriesSchema   *sqpack.SchemaSheet
+	traitsPrimary              *sqpack.SchemaSheet
+	traitsCn                   *sqpack.SchemaSheet
+	traitsEn                   *sqpack.SchemaSheet
+	traitsJa                   *sqpack.SchemaSheet
+	traitTransients            *sqpack.SchemaSheet
+	craftActionsPrimary        *sqpack.SchemaSheet
+	craftActionsCn             *sqpack.SchemaSheet
+	craftActionsEn             *sqpack.SchemaSheet
+	craftActionsJa             *sqpack.SchemaSheet
+	aozTransients              *sqpack.SchemaSheet
 	emotes                     *sqpack.SchemaSheet
 	generalActions             *sqpack.SchemaSheet
 	contentFinderConditions    *sqpack.SchemaSheet
@@ -870,6 +902,16 @@ func loadGameDataStoreCore(in coreStoreLoadInput) (*Store, error) {
 		modelCharas, housingFurnitures, housingYardObjects          *sqpack.SchemaSheet
 		stainsSheet, racesSheet, tribesSheet                        *sqpack.SchemaSheet
 		itemModelCols                                               = defaultItemModelCols()
+		actionIndirections, pvpBaseParamValues, aozActions          *sqpack.SchemaSheet
+		classJobActionUI, replaceActions, pvpActionSort             *sqpack.SchemaSubrowSheet
+		actionsCn, actionsEn, actionsJa                             *sqpack.SchemaSheet
+		actionTransients, actionCategories                          *sqpack.SchemaSheet
+		classJobsSchema, classJobsCn, classJobsEn, classJobsJa      *sqpack.SchemaSheet
+		classJobCategoriesSchema                                    *sqpack.SchemaSheet
+		traitsPrimary, traitsCn, traitsEn, traitsJa                 *sqpack.SchemaSheet
+		traitTransients, aozTransients                              *sqpack.SchemaSheet
+		craftActionsPrimary, craftActionsCn                         *sqpack.SchemaSheet
+		craftActionsEn, craftActionsJa                              *sqpack.SchemaSheet
 	)
 
 	var (
@@ -958,6 +1000,17 @@ func loadGameDataStoreCore(in coreStoreLoadInput) (*Store, error) {
 		})
 	}
 
+	loadSchemaSubOptional := func(reader sqpack.FileReader, sheet string, lang sqpack.Language, dst **sqpack.SchemaSubrowSheet) {
+		if reader == nil || schemasFS == nil {
+			return
+		}
+		tasks = append(tasks, func() {
+			if s, err := sqpack.LoadSubrowSheetWithSchema(reader, schemasFS, sheet, lang); err == nil {
+				*dst = s
+			}
+		})
+	}
+
 	// 1. 语言无关 (LangNone) 原始表：同客户端下直接复用已加载快照，避免重复解压
 	if reuseNone {
 		bn := base.langNone
@@ -1036,6 +1089,12 @@ func loadGameDataStoreCore(in coreStoreLoadInput) (*Store, error) {
 		housingFurnitures = bn.housingFurnitures
 		housingYardObjects = bn.housingYardObjects
 		itemModelCols = bn.itemModelCols
+		actionIndirections = bn.actionIndirections
+		classJobActionUI = bn.classJobActionUI
+		replaceActions = bn.replaceActions
+		pvpActionSort = bn.pvpActionSort
+		pvpBaseParamValues = bn.pvpBaseParamValues
+		aozActions = bn.aozActions
 	} else {
 		loadSheet(primaryEXD, "EquipSlotCategory", sqpack.LangNone, nil, &rawEquipSlots)
 		loadSheet(primaryEXD, "ItemRepairResource", sqpack.LangNone, colsCol0, &rawRepairResources)
@@ -1112,6 +1171,12 @@ func loadGameDataStoreCore(in coreStoreLoadInput) (*Store, error) {
 			loadSchemaOptional(primaryEXD, "ModelChara", sqpack.LangNone, []string{"Type", "Model", "Base", "Variant"}, &modelCharas)
 			loadSchemaOptional(primaryEXD, "HousingFurniture", sqpack.LangNone, []string{"Item", "ModelKey"}, &housingFurnitures)
 			loadSchemaOptional(primaryEXD, "HousingYardObject", sqpack.LangNone, []string{"Item", "ModelKey"}, &housingYardObjects)
+			loadSchemaOptional(primaryEXD, "ActionIndirection", sqpack.LangNone, []string{"Name", "PreviousComboAction", "ClassJob"}, &actionIndirections)
+			loadSchemaSubOptional(primaryEXD, "ClassJobActionUI", sqpack.LangNone, &classJobActionUI)
+			loadSchemaSubOptional(primaryEXD, "ReplaceAction", sqpack.LangNone, &replaceActions)
+			loadSchemaSubOptional(primaryEXD, "PvPActionSort", sqpack.LangNone, &pvpActionSort)
+			loadSchemaOptional(primaryEXD, "PvPBaseParamValue", sqpack.LangNone, []string{"Unknown2"}, &pvpBaseParamValues)
+			loadSchemaOptional(primaryEXD, "AozAction", sqpack.LangNone, aozActionNeededFields, &aozActions)
 			tasks = append(tasks, func() {
 				itemModelCols = resolveItemModelCols(primaryEXD, schemasFS)
 			})
@@ -1226,6 +1291,26 @@ func loadGameDataStoreCore(in coreStoreLoadInput) (*Store, error) {
 		stainsSheet = bp.stains
 		racesSheet = bp.races
 		tribesSheet = bp.tribes
+		actionsCn = bp.actionsCn
+		actionsEn = bp.actionsEn
+		actionsJa = bp.actionsJa
+		actionTransients = bp.actionTransients
+		actionCategories = bp.actionCategories
+		classJobsSchema = bp.classJobsSchema
+		classJobsCn = bp.classJobsCn
+		classJobsEn = bp.classJobsEn
+		classJobsJa = bp.classJobsJa
+		classJobCategoriesSchema = bp.classJobCategoriesSchema
+		traitsPrimary = bp.traitsPrimary
+		traitsCn = bp.traitsCn
+		traitsEn = bp.traitsEn
+		traitsJa = bp.traitsJa
+		traitTransients = bp.traitTransients
+		craftActionsPrimary = bp.craftActionsPrimary
+		craftActionsCn = bp.craftActionsCn
+		craftActionsEn = bp.craftActionsEn
+		craftActionsJa = bp.craftActionsJa
+		aozTransients = bp.aozTransients
 	} else {
 		loadSheet(primaryEXD, "Item", primaryLang, nil, &itemsPrimary)
 		if cnEXD != nil && primaryLang != sqpack.LangChineseSimplified {
@@ -1302,6 +1387,10 @@ func loadGameDataStoreCore(in coreStoreLoadInput) (*Store, error) {
 				loadSchemaOptional(cnEXD, "Mount", sqpack.LangChineseSimplified, []string{"Singular"}, &mountsCn)
 				loadSchemaOptional(cnEXD, "Companion", sqpack.LangChineseSimplified, []string{"Singular"}, &companionsCn)
 				loadSchemaOptional(cnEXD, "TripleTriadCard", sqpack.LangChineseSimplified, []string{"Name"}, &ttCardsCn)
+				loadSchemaOptional(cnEXD, "Action", sqpack.LangChineseSimplified, []string{"Name"}, &actionsCn)
+				loadSchemaOptional(cnEXD, "ClassJob", sqpack.LangChineseSimplified, []string{"Name"}, &classJobsCn)
+				loadSchemaOptional(cnEXD, "Trait", sqpack.LangChineseSimplified, []string{"Name"}, &traitsCn)
+				loadSchemaOptional(cnEXD, "CraftAction", sqpack.LangChineseSimplified, []string{"Name"}, &craftActionsCn)
 			}
 			if globalEXD != nil {
 				if primaryLang != sqpack.LangEnglish {
@@ -1313,6 +1402,10 @@ func loadGameDataStoreCore(in coreStoreLoadInput) (*Store, error) {
 					loadSchemaOptional(globalEXD, "Mount", sqpack.LangEnglish, []string{"Singular"}, &mountsEn)
 					loadSchemaOptional(globalEXD, "Companion", sqpack.LangEnglish, []string{"Singular"}, &companionsEn)
 					loadSchemaOptional(globalEXD, "TripleTriadCard", sqpack.LangEnglish, []string{"Name"}, &ttCardsEn)
+					loadSchemaOptional(globalEXD, "Action", sqpack.LangEnglish, []string{"Name"}, &actionsEn)
+					loadSchemaOptional(globalEXD, "ClassJob", sqpack.LangEnglish, []string{"Name"}, &classJobsEn)
+					loadSchemaOptional(globalEXD, "Trait", sqpack.LangEnglish, []string{"Name"}, &traitsEn)
+					loadSchemaOptional(globalEXD, "CraftAction", sqpack.LangEnglish, []string{"Name"}, &craftActionsEn)
 				}
 				if primaryLang != sqpack.LangJapanese {
 					loadSchema(globalEXD, "Quest", sqpack.LangJapanese, []string{"Name"}, &questsJa)
@@ -1323,6 +1416,10 @@ func loadGameDataStoreCore(in coreStoreLoadInput) (*Store, error) {
 					loadSchemaOptional(globalEXD, "Mount", sqpack.LangJapanese, []string{"Singular"}, &mountsJa)
 					loadSchemaOptional(globalEXD, "Companion", sqpack.LangJapanese, []string{"Singular"}, &companionsJa)
 					loadSchemaOptional(globalEXD, "TripleTriadCard", sqpack.LangJapanese, []string{"Name"}, &ttCardsJa)
+					loadSchemaOptional(globalEXD, "Action", sqpack.LangJapanese, []string{"Name"}, &actionsJa)
+					loadSchemaOptional(globalEXD, "ClassJob", sqpack.LangJapanese, []string{"Name"}, &classJobsJa)
+					loadSchemaOptional(globalEXD, "Trait", sqpack.LangJapanese, []string{"Name"}, &traitsJa)
+					loadSchemaOptional(globalEXD, "CraftAction", sqpack.LangJapanese, []string{"Name"}, &craftActionsJa)
 				}
 			}
 			loadSchema(primaryEXD, "JournalGenre", primaryLang, []string{"Name", "Icon", "JournalCategory"}, &journalGenres)
@@ -1345,7 +1442,15 @@ func loadGameDataStoreCore(in coreStoreLoadInput) (*Store, error) {
 			loadSchemaOptional(primaryEXD, "TripleTriadCardType", primaryLang, []string{"Name"}, &ttCardTypes)
 			loadSchemaOptional(primaryEXD, "TripleTriadRule", primaryLang, []string{"Name"}, &ttRules)
 			loadSchemaOptional(primaryEXD, "Addon", primaryLang, []string{"Text"}, &addons)
-			loadSchema(primaryEXD, "Action", primaryLang, []string{"Name", "Icon"}, &actions)
+			loadSchema(primaryEXD, "Action", primaryLang, actionNeededFields, &actions)
+			loadSchemaOptional(primaryEXD, "ActionTransient", primaryLang, []string{"Description"}, &actionTransients)
+			loadSchemaOptional(primaryEXD, "ActionCategory", primaryLang, []string{"Name"}, &actionCategories)
+			loadSchemaOptional(primaryEXD, "ClassJob", primaryLang, classJobSkillNeededFields, &classJobsSchema)
+			loadSchemaOptional(primaryEXD, "ClassJobCategory", primaryLang, nil, &classJobCategoriesSchema)
+			loadSchemaOptional(primaryEXD, "Trait", primaryLang, traitNeededFields, &traitsPrimary)
+			loadSchemaOptional(primaryEXD, "TraitTransient", primaryLang, []string{"Description"}, &traitTransients)
+			loadSchemaOptional(primaryEXD, "CraftAction", primaryLang, craftActionNeededFields, &craftActionsPrimary)
+			loadSchemaOptional(primaryEXD, "AozActionTransient", primaryLang, aozActionTransientNeededFields, &aozTransients)
 			loadSchema(primaryEXD, "Emote", primaryLang, []string{"Name", "Icon"}, &emotes)
 			loadSchema(primaryEXD, "GeneralAction", primaryLang, []string{"Name", "Icon"}, &generalActions)
 			loadSchema(primaryEXD, "ContentFinderCondition", primaryLang, cfcNeededFields, &contentFinderConditions)
@@ -1516,6 +1621,10 @@ func loadGameDataStoreCore(in coreStoreLoadInput) (*Store, error) {
 		mountsEn = mounts
 		companionsEn = companions
 		ttCardsEn = ttCards
+		actionsEn = actions
+		classJobsEn = classJobsSchema
+		traitsEn = traitsPrimary
+		craftActionsEn = craftActionsPrimary
 	case sqpack.LangJapanese:
 		itemsJa = itemsPrimary
 		achievementsJa = achievementsPrimary
@@ -1528,6 +1637,10 @@ func loadGameDataStoreCore(in coreStoreLoadInput) (*Store, error) {
 		mountsJa = mounts
 		companionsJa = companions
 		ttCardsJa = ttCards
+		actionsJa = actions
+		classJobsJa = classJobsSchema
+		traitsJa = traitsPrimary
+		craftActionsJa = craftActionsPrimary
 	}
 
 	// 构建基础字典映射
@@ -2535,6 +2648,48 @@ func loadGameDataStoreCore(in coreStoreLoadInput) (*Store, error) {
 			itemSummaryByID:  itemSummaryByID,
 		})
 	}()
+	var (
+		actionIdx actionIndices
+	)
+	phase4WG.Add(1)
+	go func() {
+		defer phase4WG.Done()
+		questNameByID := make(map[int]string, len(questIdx.questByID))
+		for qid, q := range questIdx.questByID {
+			questNameByID[qid] = q.NameCn
+		}
+		actionIdx = buildActionData(actionLoaderInput{
+			appLang:             appLang,
+			classJobs:           classJobsSchema,
+			classJobsCn:         classJobsCn,
+			classJobsEn:         classJobsEn,
+			classJobsJa:         classJobsJa,
+			classJobCategories:  classJobCategoriesSchema,
+			actionsPrimary:      actions,
+			actionsCn:           actionsCn,
+			actionsEn:           actionsEn,
+			actionsJa:           actionsJa,
+			actionTransients:    actionTransients,
+			actionCategories:    actionCategories,
+			actionIndirections:  actionIndirections,
+			classJobActionUI:    classJobActionUI,
+			replaceActions:      replaceActions,
+			pvpActionSort:       pvpActionSort,
+			pvpBaseParamValues:  pvpBaseParamValues,
+			traitsPrimary:       traitsPrimary,
+			traitsCn:            traitsCn,
+			traitsEn:            traitsEn,
+			traitsJa:            traitsJa,
+			traitTransients:     traitTransients,
+			craftActionsPrimary: craftActionsPrimary,
+			craftActionsCn:      craftActionsCn,
+			craftActionsEn:      craftActionsEn,
+			craftActionsJa:      craftActionsJa,
+			aozActions:          aozActions,
+			aozTransients:       aozTransients,
+			questNameByID:       questNameByID,
+		})
+	}()
 	phase4WG.Wait()
 
 	var iconIdx iconIndices
@@ -2557,6 +2712,7 @@ func loadGameDataStoreCore(in coreStoreLoadInput) (*Store, error) {
 				mounts:          mountIdx.mounts,
 				companions:      companionIdx.companions,
 				tripleTriad:     tripleTriadIdx.cards,
+				actions:         actionIdx.actions,
 			})
 		}
 	}
@@ -2679,6 +2835,12 @@ func loadGameDataStoreCore(in coreStoreLoadInput) (*Store, error) {
 			housingFurnitures:            housingFurnitures,
 			housingYardObjects:           housingYardObjects,
 			itemModelCols:                itemModelCols,
+			actionIndirections:           actionIndirections,
+			classJobActionUI:             classJobActionUI,
+			replaceActions:               replaceActions,
+			pvpActionSort:                pvpActionSort,
+			pvpBaseParamValues:           pvpBaseParamValues,
+			aozActions:                   aozActions,
 		}
 	}
 
@@ -2752,6 +2914,26 @@ func loadGameDataStoreCore(in coreStoreLoadInput) (*Store, error) {
 			ttRules:                    ttRules,
 			addons:                     addons,
 			actions:                    actions,
+			actionsCn:                  actionsCn,
+			actionsEn:                  actionsEn,
+			actionsJa:                  actionsJa,
+			actionTransients:           actionTransients,
+			actionCategories:           actionCategories,
+			classJobsSchema:            classJobsSchema,
+			classJobsCn:                classJobsCn,
+			classJobsEn:                classJobsEn,
+			classJobsJa:                classJobsJa,
+			classJobCategoriesSchema:   classJobCategoriesSchema,
+			traitsPrimary:              traitsPrimary,
+			traitsCn:                   traitsCn,
+			traitsEn:                   traitsEn,
+			traitsJa:                   traitsJa,
+			traitTransients:            traitTransients,
+			craftActionsPrimary:        craftActionsPrimary,
+			craftActionsCn:             craftActionsCn,
+			craftActionsEn:             craftActionsEn,
+			craftActionsJa:             craftActionsJa,
+			aozTransients:              aozTransients,
 			emotes:                     emotes,
 			generalActions:             generalActions,
 			contentFinderConditions:    contentFinderConditions,
@@ -2909,6 +3091,10 @@ func loadGameDataStoreCore(in coreStoreLoadInput) (*Store, error) {
 		Races:                          buildRaceOptions(racesSheet, tribesSheet),
 		TripleTriadCardByItem:          tripleTriadIdx.cardByItem,
 		TripleTriadCardTypes:           tripleTriadIdx.typeList,
+		JobSkillGroups:                 actionIdx.jobs,
+		JobRosterByID:                  actionIdx.rosterByID,
+		Actions:                        actionIdx.actions,
+		ActionByID:                     actionIdx.actionByID,
 		Music:                          musicIdx.music,
 		BGMs:                           musicIdx.bgms,
 		Orchestrions:                   musicIdx.orchestrions,

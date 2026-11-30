@@ -59,6 +59,7 @@ const (
 	tabMounts
 	tabCompanions
 	tabTripleTriad
+	tabActions
 	tabMusic
 	tabIcons
 	tabRecent
@@ -285,6 +286,25 @@ type App struct {
 	selectedTTCardID int
 	selectedTTCard   *gamedata.TripleTriadCardEntry
 
+	// 职业技能视图状态
+	actionJobsW          float32
+	actionDetailW        float32
+	actionJobs           []gamedata.JobSkillGroup
+	actionJobsScroll     ui.ScrollState
+	scrollActionJobToID  int
+	selectedActionJobID  int
+	actionMode           string // "pve" | "pvp"
+	actionPvESubTab      string // "job" | "role" | "trait"
+	actionSearchQ        string
+	actionCrossJob       bool
+	actionNewOnly        bool
+	actionGridScroll     ui.ScrollState
+	actionDetailScroll   ui.ScrollState
+	scrollActionCardToID int
+	selectedActionID     int
+	selectedAction       *gamedata.JobActionEntry
+	selectedActionTrait  *gamedata.JobTraitEntry
+
 	// 音乐（游戏 BGM 与管弦乐琴）视图状态
 	musicQuery          gamedata.MusicSearchQuery
 	musicPageStr        string
@@ -401,6 +421,8 @@ type App struct {
 	recentCompanionScroll       ui.ScrollState
 	recentTTCard                *gamedata.TripleTriadCardEntry
 	recentTTScroll              ui.ScrollState
+	recentAction                *gamedata.JobActionEntry
+	recentActionScroll          ui.ScrollState
 	recentMusicDetail           *gamedata.MusicEntry
 	recentMusicScroll           ui.ScrollState
 	recentMusicAudioSlot        musicAudioSlot
@@ -479,6 +501,14 @@ type App struct {
 	favSelectedTTCardID      int
 	favTTCard                *gamedata.TripleTriadCardEntry
 	favTTDetailScroll        ui.ScrollState
+	favActionQ               string
+	favActionFilter          string // all|pve|pvp|role
+	favActionPage            int
+	favActionPageStr         string
+	favActionScroll          ui.ScrollState
+	favSelectedActionID      int
+	favAction                *gamedata.JobActionEntry
+	favActionDetailScroll    ui.ScrollState
 	favAchQ                  string
 	favAchFilter             string // all|with_title|with_item
 	favAchPage               int
@@ -1652,6 +1682,9 @@ func (a *App) activateLangState(state *langSessionCache, preserveSelection bool)
 	prevMountID := a.selectedMountID
 	prevCompanionID := a.selectedCompanionID
 	prevTTCardID := a.selectedTTCardID
+	prevActionJobID := a.selectedActionJobID
+	prevActionID := a.selectedActionID
+	prevActionMode := a.actionMode
 	prevMusicKind := a.selectedMusicKind
 	prevMusicID := a.selectedMusicID
 	prevIconID := a.selectedIconID
@@ -1765,6 +1798,8 @@ func (a *App) activateLangState(state *langSessionCache, preserveSelection bool)
 		a.selectedTTCardID = 0
 		a.selectedTTCard = nil
 	}
+
+	a.refreshActionJobs(preserveSelection, prevActionJobID, prevActionID, prevActionMode)
 
 	a.refreshMusicList()
 	if preserveSelection && prevMusicID > 0 && a.service.GetMusicDetail(prevMusicKind, prevMusicID) != nil {
@@ -2710,6 +2745,220 @@ func (a *App) inspectTripleTriadFromOtherTab(cardID int) {
 	a.navigateTab(tabTripleTriad)
 }
 
+func (a *App) selectedActionRoster() *gamedata.JobSkillRoster {
+	if a.service == nil || a.selectedActionJobID <= 0 {
+		return nil
+	}
+	return a.service.GetJobSkillRoster(a.selectedActionJobID)
+}
+
+func (a *App) refreshActionJobs(preserveSelection bool, prevJobID, prevActionID int, prevMode string) {
+	if a.service == nil {
+		a.actionJobs = nil
+		a.selectedActionJobID = 0
+		a.selectedActionID = 0
+		a.selectedAction = nil
+		a.selectedActionTrait = nil
+		return
+	}
+	a.actionJobs = a.service.GetJobSkillGroups()
+	if a.actionMode == "" {
+		a.actionMode = "pve"
+	}
+	if a.actionPvESubTab == "" {
+		a.actionPvESubTab = "job"
+	}
+	if len(a.actionJobs) == 0 {
+		a.selectedActionJobID = 0
+		a.selectedActionID = 0
+		a.selectedAction = nil
+		a.selectedActionTrait = nil
+		return
+	}
+
+	targetJobID := 0
+	targetActionID := 0
+	targetMode := "pve"
+	if preserveSelection {
+		if prevJobID > 0 && a.service.GetJobSkillRoster(prevJobID) != nil {
+			targetJobID = prevJobID
+		}
+		targetActionID = prevActionID
+		if prevMode == "pvp" {
+			targetMode = "pvp"
+		}
+	} else {
+		if a.records.LastVisited.ActionJobID > 0 && a.service.GetJobSkillRoster(a.records.LastVisited.ActionJobID) != nil {
+			targetJobID = a.records.LastVisited.ActionJobID
+		}
+		targetActionID = a.records.LastVisited.ActionID
+		if a.records.LastVisited.ActionMode == "pvp" {
+			targetMode = "pvp"
+		}
+	}
+	if targetJobID <= 0 {
+		targetJobID = a.actionJobs[0].ID
+	}
+	a.selectedActionJobID = targetJobID
+	a.actionMode = targetMode
+	if roster := a.service.GetJobSkillRoster(targetJobID); roster != nil && !roster.Job.HasPvP && a.actionMode == "pvp" {
+		a.actionMode = "pve"
+	}
+	if targetActionID > 0 && a.service.GetActionDetail(targetActionID, targetJobID) != nil {
+		a.selectAction(targetActionID, false)
+	} else {
+		a.ensureActionSelectionForCurrentView(false)
+	}
+}
+
+func (a *App) selectActionJob(jobID int, record bool) {
+	if a.service == nil || jobID <= 0 {
+		return
+	}
+	roster := a.service.GetJobSkillRoster(jobID)
+	if roster == nil {
+		return
+	}
+	a.selectedActionJobID = jobID
+	a.selectedActionTrait = nil
+	a.actionGridScroll.Y = 0
+	if a.actionMode == "pvp" && !roster.Job.HasPvP {
+		a.actionMode = "pve"
+	}
+	if record {
+		if a.records.LastVisited.ActionJobID != jobID || a.records.LastVisited.ActionMode != a.actionMode {
+			a.records.LastVisited.ActionJobID = jobID
+			a.records.LastVisited.ActionMode = a.actionMode
+			a.saveRecordsAsync()
+		}
+	}
+	a.ensureActionSelectionForCurrentView(false)
+}
+
+func (a *App) ensureActionSelectionForCurrentView(record bool) {
+	roster := a.selectedActionRoster()
+	if roster == nil {
+		a.selectedActionID = 0
+		a.selectedAction = nil
+		a.selectedActionTrait = nil
+		return
+	}
+	var candidateID int
+	if a.actionMode == "pvp" {
+		for _, list := range [][]int{roster.PvPGeneralActions, roster.PvPLimitBreakActions, roster.PvPCommonActions, roster.PvPRoleActions} {
+			if len(list) > 0 {
+				candidateID = list[0]
+				break
+			}
+		}
+	} else {
+		switch a.actionPvESubTab {
+		case "role":
+			if len(roster.PvERoleActions) > 0 {
+				candidateID = roster.PvERoleActions[0]
+			}
+		case "trait":
+			if len(roster.PvETraits) > 0 {
+				a.selectActionTrait(roster.PvETraits[0])
+				return
+			}
+		default:
+			if len(roster.PvEBaseActions) > 0 {
+				candidateID = roster.PvEBaseActions[0]
+			} else if len(roster.PvEJobActions) > 0 {
+				candidateID = roster.PvEJobActions[0]
+			} else if len(roster.PvERoleActions) > 0 {
+				candidateID = roster.PvERoleActions[0]
+			}
+		}
+	}
+	if candidateID > 0 {
+		a.selectAction(candidateID, record)
+	} else {
+		a.selectedActionID = 0
+		a.selectedAction = nil
+		a.selectedActionTrait = nil
+	}
+}
+
+func (a *App) selectAction(actionID int, record bool) {
+	if a.service == nil || actionID <= 0 {
+		return
+	}
+	detail := a.service.GetActionDetail(actionID, a.selectedActionJobID)
+	if detail == nil {
+		return
+	}
+	a.selectedActionTrait = nil
+	a.selectedActionID = actionID
+	a.selectedAction = detail
+	a.actionDetailScroll.Y = 0
+	if record {
+		changed := a.records.LastVisited.ActionID != actionID ||
+			a.records.LastVisited.ActionJobID != a.selectedActionJobID ||
+			a.records.LastVisited.ActionMode != a.actionMode
+		a.records.LastVisited.ActionID = actionID
+		a.records.LastVisited.ActionJobID = a.selectedActionJobID
+		a.records.LastVisited.ActionMode = a.actionMode
+		if !a.recordRecent(config.RecordKindAction, actionID) && changed {
+			a.saveRecordsAsync()
+		}
+	}
+}
+
+func (a *App) selectActionTrait(tr gamedata.JobTraitEntry) {
+	cp := tr
+	a.selectedActionTrait = &cp
+	a.actionDetailScroll.Y = 0
+}
+
+func (a *App) inspectActionFromOtherTab(actionID int) {
+	if a.service == nil || actionID <= 0 {
+		return
+	}
+	detail := a.service.GetActionDetail(actionID, 0)
+	if detail == nil {
+		return
+	}
+	a.actionCrossJob = false
+	a.actionSearchQ = ""
+	a.actionNewOnly = false
+
+	// 定位所属职业（若当前职业本身包含该技能则保持当前职业不跳走）
+	targetJobID := a.selectedActionJobID
+	containsInCurrent := false
+	for _, jid := range detail.ApplicableJobs {
+		if jid == targetJobID {
+			containsInCurrent = true
+			break
+		}
+	}
+	if !containsInCurrent {
+		if detail.PrimaryJobID > 0 && a.service.GetJobSkillRoster(detail.PrimaryJobID) != nil {
+			targetJobID = detail.PrimaryJobID
+		} else if len(detail.ApplicableJobs) > 0 && a.service.GetJobSkillRoster(detail.ApplicableJobs[0]) != nil {
+			targetJobID = detail.ApplicableJobs[0]
+		}
+	}
+	if targetJobID > 0 {
+		a.selectedActionJobID = targetJobID
+		a.scrollActionJobToID = targetJobID
+	}
+	if detail.IsPvP {
+		a.actionMode = "pvp"
+	} else {
+		a.actionMode = "pve"
+		if detail.IsRoleAction {
+			a.actionPvESubTab = "role"
+		} else {
+			a.actionPvESubTab = "job"
+		}
+	}
+	a.selectAction(actionID, true)
+	a.scrollActionCardToID = actionID
+	a.navigateTab(tabActions)
+}
+
 // inspectAchievementFromOtherTab 跳转至成就页并按 ID 筛选定位目标成就；若无匹配且存在奖励道具则回退跳转道具详情。
 func (a *App) inspectAchievementFromOtherTab(achID, fallbackRewardItemID int) {
 	if a.service == nil || achID <= 0 {
@@ -2813,6 +3062,10 @@ func (a *App) jumpToModuleSearch(target activeTab) {
 			a.ttQuery.NewOnly = false
 			a.refreshTripleTriad()
 		}
+	case tabActions:
+		a.actionSearchQ = q
+		a.actionCrossJob = q != ""
+		a.actionGridScroll.Y = 0
 	case tabMusic:
 		a.musicQuery.Q = q
 		a.musicQuery.Page = 1
@@ -2877,6 +3130,8 @@ func (a *App) openGlobalSearchHit(hit gamedata.GlobalSearchHit) {
 		a.inspectCompanionFromOtherTab(hit.ID)
 	case gamedata.GlobalHitTripleTriadCard:
 		a.inspectTripleTriadFromOtherTab(hit.ID)
+	case gamedata.GlobalHitAction:
+		a.inspectActionFromOtherTab(hit.ID)
 	case gamedata.GlobalHitMusic:
 		a.inspectMusicFromOtherTab(hit.MusicKind, hit.ID)
 	}
@@ -3301,6 +3556,9 @@ func (a *App) refreshLatestAdditions() {
 				a.ttQuery.NewOnly = false
 				a.ttQuery.Page = 1
 				a.refreshTripleTriad()
+			}
+			if a.actionNewOnly {
+				a.actionNewOnly = false
 			}
 			if a.musicQuery.NewOnly {
 				a.musicQuery.NewOnly = false

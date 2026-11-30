@@ -1633,6 +1633,10 @@ var (
 
 	icoTripleTriadFill = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd"><path d="M6.5 2.75h9a2.75 2.75 0 0 1 2.75 2.75v12a2.75 2.75 0 0 1-2.75 2.75h-9A2.75 2.75 0 0 1 3.75 17.5v-12A2.75 2.75 0 0 1 6.5 2.75ZM11 8l3.2 3.5L11 15l-3.2-3.5L11 8Z"/><path d="M19.75 7.5a.75.75 0 0 1 .75.75v10.25A2.75 2.75 0 0 1 17.75 21.25H9.5a.75.75 0 0 1 0-1.5h8.25c.69 0 1.25-.56 1.25-1.25V8.25a.75.75 0 0 1 .75-.75Z"/></svg>`))
 
+	icoAction = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`))
+
+	icoActionFill = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M13.66 1.44a.75.75 0 0 1 .59.84l-.86 6.97h7.61a.75.75 0 0 1 .57 1.24l-10 11.75a.75.75 0 0 1-1.31-.58l.86-6.91H3.5a.75.75 0 0 1-.57-1.24l10-11.75a.75.75 0 0 1 .73-.32Z"/></svg>`))
+
 	// 列表播放与曲目管理图标
 	icoPlaylist = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="6" x2="15" y2="6"/><line x1="4" y1="11" x2="13" y2="11"/><line x1="4" y1="16" x2="10" y2="16"/><path d="M16 17V9l5-1.2V15"/><circle cx="14" cy="17.5" r="2.2"/></svg>`))
 

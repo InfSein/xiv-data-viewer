@@ -176,6 +176,11 @@ func (s *Service) IsNewTripleTriadCard(id int) bool {
 	return add != nil && add.TripleTriadCards[id]
 }
 
+func (s *Service) IsNewAction(id int) bool {
+	add := s.LatestAdditions()
+	return add != nil && add.Actions[id]
+}
+
 func (s *Service) IsNewAchievement(id int) bool {
 	add := s.LatestAdditions()
 	return add != nil && add.Achievements[id]
@@ -278,6 +283,8 @@ func (s *Service) GetSystemStatus() SystemStatus {
 			TotalMounts:            len(s.store.Mounts),
 			TotalCompanions:        len(s.store.Companions),
 			TotalTripleTriadCards:  len(s.store.TripleTriadCards),
+			TotalActions:           len(s.store.Actions),
+			TotalJobGroups:         len(s.store.JobSkillGroups),
 			TotalCollectables:      s.store.TotalCollectables,
 			TotalBGMs:              len(s.store.BGMs),
 			TotalOrchestrions:      len(s.store.Orchestrions),
@@ -2984,8 +2991,10 @@ func selectTopGlobalHits(groups [][]GlobalSearchHit, maxTotal int) ([]GlobalSear
 			return 6
 		case GlobalHitTripleTriadCard:
 			return 7
-		case GlobalHitMusic:
+		case GlobalHitAction:
 			return 8
+		case GlobalHitMusic:
+			return 9
 		default:
 			return 9
 		}
@@ -3279,7 +3288,46 @@ func (s *Service) SearchGlobal(rawQuery string, maxTotal int) GlobalSearchResult
 		})
 	}
 
-	hits, totalMatched := selectTopGlobalHits([][]GlobalSearchHit{itemHits, questHits, leveHits, achHits, dutyHits, mountHits, compHits, cardHits, musicHits}, maxTotal)
+	var actionHits []GlobalSearchHit
+	for _, act := range s.store.Actions {
+		rank, alias, ok := matchNameByContains(q, qLower, act.NameCn, act.NameZh, act.NameJa, act.NameEn)
+		if idTarget > 0 && act.ID == idTarget && (!ok || rank > 2) {
+			rank = 2
+			alias = ""
+			ok = true
+		}
+		if !ok {
+			continue
+		}
+		cat := act.ClassJobName
+		if cat == "" {
+			if act.IsRoleAction {
+				cat = i18n.T(s.appLang(), "actions.group_role")
+			} else if act.IsPvP && act.ClassJobID == 0 {
+				cat = i18n.T(s.appLang(), "actions.pvp_group_common")
+			}
+		}
+		if act.IsPvP {
+			if cat != "" {
+				cat = "PvP · " + cat
+			} else {
+				cat = "PvP"
+			}
+		}
+		actionHits = append(actionHits, GlobalSearchHit{
+			Kind:         GlobalHitAction,
+			ID:           act.ID,
+			Title:        act.NameCn,
+			MatchedAlias: alias,
+			Category:     cat,
+			Level:        act.Level,
+			IconID:       act.IconID,
+			matchRank:    rank,
+			sortLevel:    act.Level,
+		})
+	}
+
+	hits, totalMatched := selectTopGlobalHits([][]GlobalSearchHit{itemHits, questHits, leveHits, achHits, dutyHits, mountHits, compHits, cardHits, actionHits, musicHits}, maxTotal)
 	return GlobalSearchResult{
 		Query:        q,
 		Hits:         hits,
@@ -3547,4 +3595,143 @@ func (s *Service) LoadMusicAudio(kind string, id int) (*MusicAudioDetail, error)
 		OggData:         info.OggData,
 		RawSCD:          raw,
 	}, nil
+}
+
+// GetJobSkillGroups 返回按官方职能分组排序的全部可玩职业摘要列表。
+func (s *Service) GetJobSkillGroups() []JobSkillGroup {
+	if s == nil || s.store == nil || len(s.store.JobSkillGroups) == 0 {
+		return nil
+	}
+	out := make([]JobSkillGroup, len(s.store.JobSkillGroups))
+	copy(out, s.store.JobSkillGroups)
+	return out
+}
+
+// GetJobSkillRoster 返回指定职业的完整 PvE / PvP 技能分组清单。
+func (s *Service) GetJobSkillRoster(jobID int) *JobSkillRoster {
+	if s == nil || s.store == nil || s.store.JobRosterByID == nil {
+		return nil
+	}
+	return s.store.JobRosterByID[jobID]
+}
+
+// GetActionDetail 返回单个技能的完整解析数据；当传入 contextJobID > 0 且存在原始条件说明时，
+// 按该职业 ID 动态求值说明文本（使职能技能在不同职业下呈现对应数值）。
+func (s *Service) GetActionDetail(id int, contextJobID int) *JobActionEntry {
+	if s == nil || s.store == nil || s.store.ActionByID == nil {
+		return nil
+	}
+	e, ok := s.store.ActionByID[id]
+	if !ok {
+		return nil
+	}
+	cp := e
+	if contextJobID > 0 && cp.RawDescription != "" && strings.Contains(cp.RawDescription, "<If(") {
+		cp.Description = EvalActionDescription(cp.RawDescription, contextJobID, actionDefaultEvalLevel)
+	}
+	return &cp
+}
+
+// SearchActions 在指定职业或跨全部职业中检索玩家可用技能（支持中/日/英三语名称、描述关键词与精确 ID）。
+func (s *Service) SearchActions(query ActionSearchQuery) ActionSearchResponse {
+	if s == nil || s.store == nil || len(s.store.Actions) == 0 {
+		return ActionSearchResponse{}
+	}
+	qRaw := strings.TrimSpace(query.Q)
+	qLower := toLowerFast(qRaw)
+	numericID := parseExactPositiveID(qRaw)
+	mode := strings.TrimSpace(query.Mode)
+	if mode == "" {
+		mode = "all"
+	}
+	latestAdd := s.LatestAdditions()
+
+	type actMatch struct {
+		entry JobActionEntry
+		rank  int
+	}
+	matches := make([]actMatch, 0, 64)
+	for _, act := range s.store.Actions {
+		if query.NewOnly && (latestAdd == nil || !latestAdd.Actions[act.ID]) {
+			continue
+		}
+		if mode == "pve" && act.IsPvP {
+			continue
+		}
+		if mode == "pvp" && !act.IsPvP {
+			continue
+		}
+		if query.JobID > 0 {
+			foundJob := act.PrimaryJobID == query.JobID || act.ClassJobID == query.JobID
+			if !foundJob {
+				for _, jid := range act.ApplicableJobs {
+					if jid == query.JobID {
+						foundJob = true
+						break
+					}
+				}
+			}
+			if !foundJob {
+				continue
+			}
+		}
+
+		rank := 1
+		if qLower != "" {
+			if numericID > 0 && act.ID == numericID {
+				rank = 100
+			} else {
+				best := 0
+				for _, cand := range []string{act.NameCn, act.NameZh, act.NameEn, act.NameJa} {
+					if cand == "" {
+						continue
+					}
+					cl := toLowerFast(cand)
+					if cl == qLower {
+						if best < 90 {
+							best = 90
+						}
+					} else if strings.HasPrefix(cl, qLower) {
+						if best < 70 {
+							best = 70
+						}
+					} else if strings.Contains(cl, qLower) {
+						if best < 50 {
+							best = 50
+						}
+					}
+				}
+				if best == 0 && act.Description != "" && strings.Contains(toLowerFast(act.Description), qLower) {
+					best = 20
+				}
+				if best == 0 {
+					continue
+				}
+				rank = best
+			}
+		}
+		matches = append(matches, actMatch{entry: act, rank: rank})
+	}
+
+	sort.Slice(matches, func(i, j int) bool {
+		if matches[i].rank != matches[j].rank {
+			return matches[i].rank > matches[j].rank
+		}
+		if matches[i].entry.IsPvP != matches[j].entry.IsPvP {
+			return !matches[i].entry.IsPvP
+		}
+		if matches[i].entry.Level != matches[j].entry.Level {
+			return matches[i].entry.Level < matches[j].entry.Level
+		}
+		return matches[i].entry.ID < matches[j].entry.ID
+	})
+
+	items := make([]JobActionEntry, len(matches))
+	for i, m := range matches {
+		items[i] = m.entry
+	}
+	return ActionSearchResponse{
+		Items: items,
+		Total: len(items),
+	}
 }

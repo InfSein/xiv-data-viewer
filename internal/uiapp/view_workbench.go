@@ -669,6 +669,7 @@ func (a *App) globalJumpTargets() []globalJumpTarget {
 		{tab: tabMounts, label: a.t("search.global_module_mount"), icon: icoMount},
 		{tab: tabCompanions, label: a.t("search.global_module_companion"), icon: icoCompanion},
 		{tab: tabTripleTriad, label: a.t("search.global_module_tripletriad"), icon: icoTripleTriad},
+		{tab: tabActions, label: a.t("search.global_module_action"), icon: icoAction},
 		{tab: tabMusic, label: a.t("search.global_module_music"), icon: icoMusic},
 		{tab: tabIcons, label: a.t("search.global_module_icon"), icon: icoImage},
 		{tab: tabDiff, label: a.t("search.global_module_diff"), icon: icoCompare},
@@ -722,6 +723,8 @@ func (a *App) globalHitBadgeAndIcon(kind gamedata.GlobalSearchHitKind) (string, 
 		return a.t("search.global_module_companion"), pillAccent, icoCompanion
 	case gamedata.GlobalHitTripleTriadCard:
 		return a.t("search.global_module_tripletriad"), pillWarning, icoTripleTriad
+	case gamedata.GlobalHitAction:
+		return a.t("search.global_module_action"), pillPositive, icoAction
 	case gamedata.GlobalHitMusic:
 		return a.t("search.global_module_music"), pillAccent, icoMusic
 	default:
@@ -739,7 +742,7 @@ func (a *App) formatGlobalHitMeta(hit gamedata.GlobalSearchHit) string {
 		if hit.ItemLevel > 0 {
 			parts = append(parts, fmt.Sprintf("iLv %d", hit.ItemLevel))
 		}
-	case gamedata.GlobalHitQuest, gamedata.GlobalHitLeve:
+	case gamedata.GlobalHitQuest, gamedata.GlobalHitLeve, gamedata.GlobalHitAction:
 		if hit.Level > 0 {
 			parts = append(parts, fmt.Sprintf("Lv.%d", hit.Level))
 		}
@@ -1039,6 +1042,8 @@ func (a *App) renderShellBody(c *ui.Context) {
 				a.renderCompanionsView(c)
 			case tabTripleTriad:
 				a.renderTripleTriadView(c)
+			case tabActions:
+				a.renderActionsView(c)
 			case tabMusic:
 				a.renderMusicView(c)
 			case tabIcons:
@@ -1080,6 +1085,7 @@ func (a *App) renderSidebar(c *ui.Context) {
 				mountCnt := ""
 				compCnt := ""
 				ttCnt := ""
+				actionCnt := ""
 				if a.status != nil {
 					achCnt = formatInt(a.status.Stats.TotalAchievements)
 					itemCnt = formatInt(a.status.Stats.TotalItems)
@@ -1094,6 +1100,9 @@ func (a *App) renderSidebar(c *ui.Context) {
 					}
 					if a.status.Stats.TotalTripleTriadCards > 0 {
 						ttCnt = formatInt(a.status.Stats.TotalTripleTriadCards)
+					}
+					if a.status.Stats.TotalActions > 0 {
+						actionCnt = formatInt(a.status.Stats.TotalActions)
 					}
 				}
 				if kitSidebarItem(c, "nav-items", icoPackage, icoPackageFill, a.t("nav.items"), itemCnt, a.tab == tabWorkbench, false) {
@@ -1119,6 +1128,9 @@ func (a *App) renderSidebar(c *ui.Context) {
 				}
 				if kitSidebarItem(c, "nav-tripletriad", icoTripleTriad, icoTripleTriadFill, a.t("nav.tripletriad"), ttCnt, a.tab == tabTripleTriad, false) {
 					a.navigateTab(tabTripleTriad)
+				}
+				if kitSidebarItem(c, "nav-actions", icoAction, icoActionFill, a.t("nav.actions"), actionCnt, a.tab == tabActions, false) {
+					a.navigateTab(tabActions)
 				}
 
 				ui.Text(c, a.t("nav.section.resources")).FontSize(t.text.micro).FontWeight(500).TextColor(t.muted).Padding(8, 10, 2, 10)

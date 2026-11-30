@@ -59,6 +59,8 @@ type SystemStats struct {
 	TotalMounts            int
 	TotalCompanions        int
 	TotalTripleTriadCards  int
+	TotalActions           int
+	TotalJobGroups         int
 	TotalCollectables      int
 	TotalBGMs              int
 	TotalOrchestrions      int
@@ -262,6 +264,7 @@ type LatestPatchAdditions struct {
 	Mounts           map[int]bool
 	Companions       map[int]bool
 	TripleTriadCards map[int]bool
+	Actions          map[int]bool
 	Achievements     map[int]bool
 	BGMs             map[int]bool
 	Orchestrions     map[int]bool
@@ -931,6 +934,7 @@ const (
 	GlobalHitMount           GlobalSearchHitKind = "mount"
 	GlobalHitCompanion       GlobalSearchHitKind = "companion"
 	GlobalHitTripleTriadCard GlobalSearchHitKind = "tripletriad"
+	GlobalHitAction          GlobalSearchHitKind = "action"
 	GlobalHitMusic           GlobalSearchHitKind = "music"
 )
 
@@ -1508,4 +1512,141 @@ type TripleTriadCardSearchResponse struct {
 	Page       int
 	PageSize   int
 	TotalPages int
+}
+
+// JobRoleGroup 表示职业的职能大类分组标识。
+const (
+	JobRoleTank     = "tank"
+	JobRoleHealer   = "healer"
+	JobRoleMelee    = "melee"
+	JobRoleRanged   = "ranged"
+	JobRoleCaster   = "caster"
+	JobRoleLimited  = "limited"
+	JobRoleCrafter  = "crafter"
+	JobRoleGatherer = "gatherer"
+)
+
+// JobSkillGroup 表示「技能」页面中单个可玩职业/特职的元数据与统计摘要。
+type JobSkillGroup struct {
+	ID              int
+	NameCn          string
+	NameZh          string
+	NameEn          string
+	NameJa          string
+	Abbreviation    string
+	IconID          int
+	ParentID        int
+	ParentNameCn    string
+	RoleGroup       string // tank|healer|melee|ranged|caster|limited|crafter|gatherer
+	UIPriority      int
+	IsLimited       bool
+	HasPvP          bool
+	PvPHastePercent int // 对战区域内 PvP 专用战技和魔法加速百分比（如 4 表示 4%）
+	PvEBaseCount    int
+	PvEJobCount     int
+	PvERoleCount    int
+	PvETraitCount   int
+	PvPCount        int
+}
+
+// ActionLinkRef 表示与当前技能关联的可跳转技能引用（如衍生出的后续技能）。
+type ActionLinkRef struct {
+	ID   int
+	Name string
+}
+
+// JobActionEntry 表示单个玩家可用技能（涵盖战斗 PvE/PvP 技能、职能技能、采集技能与制作技能）的完整解析数据。
+type JobActionEntry struct {
+	ID                 int
+	Source             string // "action" | "craft"
+	NameCn             string
+	NameZh             string
+	NameEn             string
+	NameJa             string
+	IconID             int
+	Description        string // 按默认归属职业与满级 100 求值后的技能说明
+	RawDescription     string // 原始技能说明（供查看职能技能时按当前职业动态求值）
+	ClassJobID         int    // 归属职业/基职 ID；职能技能为 -1；PvP 共通技能为 0
+	ClassJobName       string
+	ClassJobCategory   string
+	CategoryID         int
+	CategoryName       string
+	Level              int
+	IsPvP              bool
+	IsRoleAction       bool
+	IsPlayerAction     bool
+	IsDerived          bool // 是否为不可直接拖至热键栏的替换/触发衍生技
+	IsSpecialist       bool // 能工巧匠专家技能
+	CastTime100ms      int  // 咏唱时间（0.1 秒为单位，0 表示即时）
+	RecastTime100ms    int  // 复唱时间 / CD（0.1 秒为单位）
+	MaxCharges         int  // 最大积蓄次数（>1 时展示）
+	Range              int  // 原始距离字段（-1 表示按职业默认射程）
+	EffectiveRange     int  // 换算后的有效距离（米，0 表示自身/无距离）
+	EffectRange        int  // 作用范围半径或长度（米）
+	CastType           int  // 1单体 2圆形 3扇形 4直线 5自身圆形 7地面区域 8/15突进 10环形 11十字
+	XAxisModifier      int  // 直线/矩形范围宽度（米）
+	PrimaryCostType    int
+	PrimaryCostValue   int
+	CostLabel          string // 格式化后的 MP / CP / GP / HP% 消耗文案
+	CooldownGroup      int
+	ActionComboID      int
+	ActionComboName    string
+	PreviousActionID   int
+	PreviousActionName string
+	DerivedActions     []ActionLinkRef // 由本技能触发/替换衍生出的技能列表
+	UpgradesFromID     int
+	UpgradesFromName   string
+	UpgradesToID       int
+	UpgradesToName     string
+	UnlockQuestID      int
+	UnlockQuestName    string
+	AozNumber          int    // 青魔法师图鉴编号
+	AozRank            int    // 青魔法师星级（1..5）
+	AozLore            string // 青魔法师图鉴风味说明
+	PrimaryJobID       int    // 用于全局搜索跳转的默认打开职业 ID
+	ApplicableJobs     []int  // 展示该技能的所有职业 ID 列表
+}
+
+// JobTraitEntry 表示单个职业特性（Trait）的解析数据。
+type JobTraitEntry struct {
+	ID               int
+	NameCn           string
+	NameZh           string
+	NameEn           string
+	NameJa           string
+	IconID           int
+	Description      string
+	Level            int
+	ClassJobID       int
+	ClassJobName     string
+	ClassJobCategory string
+	UnlockQuestID    int
+	UnlockQuestName  string
+}
+
+// JobSkillRoster 保存单个可玩职业完整的 PvE 与 PvP 技能分组清单。
+type JobSkillRoster struct {
+	Job                  JobSkillGroup
+	PvEBaseActions       []int           // 职业技能（基职技能，如弓箭手）
+	PvEJobActions        []int           // 特职技能（如吟游诗人；无基职的职业全部在此）
+	PvERoleActions       []int           // PvE 职能技能
+	PvETraits            []JobTraitEntry // 职业特性
+	PvPGeneralActions    []int           // PvP 一般技能
+	PvPLimitBreakActions []int           // PvP 极限技及相关衍生技能
+	PvPCommonActions     []int           // PvP 共通技能（军用圣灵药/自愈/净化/防御/冲刺）
+	PvPRoleActions       []int           // PvP 职能技能
+}
+
+// ActionSearchQuery 跨职业技能检索条件。
+type ActionSearchQuery struct {
+	Q       string
+	JobID   int    // <= 0 表示全部职业
+	Mode    string // all|pve|pvp
+	NewOnly bool
+}
+
+// ActionSearchResponse 跨职业技能检索结果。
+type ActionSearchResponse struct {
+	Items []JobActionEntry
+	Total int
 }

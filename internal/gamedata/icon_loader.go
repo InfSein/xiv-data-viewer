@@ -25,6 +25,7 @@ type iconBuildInput struct {
 	mounts          []MountEntry
 	companions      []CompanionEntry
 	tripleTriad     []TripleTriadCardEntry
+	actions         []JobActionEntry
 }
 
 type iconIndices struct {
@@ -286,6 +287,9 @@ func buildIconIndex(in iconBuildInput) iconIndices {
 	for _, card := range in.tripleTriad {
 		addUsage(card.PortraitIconID, "tripletriad", card.ID, card.NameCn)
 	}
+	for _, act := range in.actions {
+		addUsage(act.IconID, "action", act.ID, act.NameCn)
+	}
 
 	return iconIndices{
 		icons:             icons,
@@ -453,6 +457,7 @@ func (s *Store) EnsureIconsLoaded() error {
 		mounts:          s.Mounts,
 		companions:      s.Companions,
 		tripleTriad:     s.TripleTriadCards,
+		actions:         s.Actions,
 	})
 
 	s.iconMu.Lock()

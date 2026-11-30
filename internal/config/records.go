@@ -24,6 +24,7 @@ const (
 	RecordKindMount           RecordKind = "mount"
 	RecordKindCompanion       RecordKind = "companion"
 	RecordKindTripleTriadCard RecordKind = "tripletriad"
+	RecordKindAction          RecordKind = "action"
 	RecordKindBGM             RecordKind = "bgm"
 	RecordKindOrchestrion     RecordKind = "orchestrion"
 )
@@ -71,6 +72,9 @@ type LastVisitedRecords struct {
 	MountID              int        `json:"mountId,omitempty"`
 	CompanionID          int        `json:"companionId,omitempty"`
 	TripleTriadCardID    int        `json:"tripleTriadCardId,omitempty"`
+	ActionJobID          int        `json:"actionJobId,omitempty"`
+	ActionID             int        `json:"actionId,omitempty"`
+	ActionMode           string     `json:"actionMode,omitempty"` // "pve" | "pvp"
 	AchievementPage      int        `json:"achievementPage,omitempty"`
 	Music                *RecordRef `json:"music,omitempty"`
 	IconID               *int       `json:"iconId,omitempty"`      // 指针以区分未记录(nil)与有效图标 #0
@@ -84,6 +88,7 @@ type LastVisitedRecords struct {
 	FavMountID           int        `json:"favMountId,omitempty"`
 	FavCompanionID       int        `json:"favCompanionId,omitempty"`
 	FavTripleTriadCardID int        `json:"favTripleTriadCardId,omitempty"`
+	FavActionID          int        `json:"favActionId,omitempty"`
 	FavAchPage           int        `json:"favAchPage,omitempty"`
 	FavMusic             *RecordRef `json:"favMusic,omitempty"`
 	PlaylistID           string     `json:"playlistId,omitempty"`
@@ -153,7 +158,7 @@ func RecordsFilePath(dataDir string) string {
 func isValidRecentKind(kind RecordKind) bool {
 	return kind == RecordKindItem || kind == RecordKindQuest || kind == RecordKindLeve ||
 		kind == RecordKindDuty || kind == RecordKindMount || kind == RecordKindCompanion ||
-		kind == RecordKindTripleTriadCard || IsMusicRecordKind(kind)
+		kind == RecordKindTripleTriadCard || kind == RecordKindAction || IsMusicRecordKind(kind)
 }
 
 func isValidFavoriteKind(kind RecordKind) bool {
@@ -197,7 +202,7 @@ func maxCountOrLen(maxCount, n int) int {
 
 func isValidFavTab(tab string) bool {
 	switch tab {
-	case "item", "quest", "leve", "achievement", "duty", "mount", "companion", "tripletriad", "music":
+	case "item", "quest", "leve", "achievement", "duty", "mount", "companion", "tripletriad", "action", "music":
 		return true
 	default:
 		return false
@@ -228,6 +233,15 @@ func normalizeLastVisited(lv *LastVisitedRecords) {
 	}
 	if lv.TripleTriadCardID <= 0 {
 		lv.TripleTriadCardID = 0
+	}
+	if lv.ActionJobID <= 0 {
+		lv.ActionJobID = 0
+	}
+	if lv.ActionID <= 0 {
+		lv.ActionID = 0
+	}
+	if lv.ActionMode != "pve" && lv.ActionMode != "pvp" {
+		lv.ActionMode = ""
 	}
 	if lv.AchievementPage <= 1 {
 		lv.AchievementPage = 0
@@ -267,6 +281,9 @@ func normalizeLastVisited(lv *LastVisitedRecords) {
 	}
 	if lv.FavTripleTriadCardID <= 0 {
 		lv.FavTripleTriadCardID = 0
+	}
+	if lv.FavActionID <= 0 {
+		lv.FavActionID = 0
 	}
 	if lv.FavAchPage <= 1 {
 		lv.FavAchPage = 0

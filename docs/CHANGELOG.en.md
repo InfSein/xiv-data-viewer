@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [2.9.0] - 2026-11-30
+
+### Added
+- **Job Actions & PvP Action Sets**: Added "Actions" under the Data menu, organizing PvE actions (class/job actions, role actions, and traits) and PvP action sets (standard, Limit Break, common, role actions, and PvP haste notices) across all combat, crafting, gathering, and limited jobs. Inspect cast/recast timers, cost, range, radius, descriptions, and linked quests or upgrade chains, fully integrated with global search, cross-job search, Recent, Favorites, and Version Diff.
+
 ## [2.8.1] - 2026-11-30
 
 ### Changed

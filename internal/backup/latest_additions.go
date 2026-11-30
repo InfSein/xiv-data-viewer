@@ -136,6 +136,7 @@ func (s *Service) ComputeLatestAdditions(region string) (*gamedata.LatestPatchAd
 		Mounts:           make(map[int]bool),
 		Companions:       make(map[int]bool),
 		TripleTriadCards: make(map[int]bool),
+		Actions:          make(map[int]bool),
 		Achievements:     make(map[int]bool),
 		BGMs:             make(map[int]bool),
 		Orchestrions:     make(map[int]bool),
@@ -199,6 +200,13 @@ func (s *Service) ComputeLatestAdditions(region string) (*gamedata.LatestPatchAd
 			}
 		}
 	}
+	if prevSets.hasActions {
+		for _, act := range liveSt.Actions {
+			if !prevSets.actions[act.ID] {
+				add.Actions[act.ID] = true
+			}
+		}
+	}
 	if prevSets.hasBGMs {
 		for _, b := range liveSt.BGMs {
 			if !prevSets.bgms[b.ID] {
@@ -246,6 +254,8 @@ type prevEntityIDSets struct {
 	hasCompanions       bool
 	tripleTriadCards    map[int]bool
 	hasTripleTriadCards bool
+	actions             map[int]bool
+	hasActions          bool
 	bgms                map[int]bool
 	hasBGMs             bool
 	orchestrions        map[int]bool
@@ -317,6 +327,13 @@ func (s *Service) loadPrevEntityIDSetsLocked(region, patch string) (prevEntityID
 					sets.tripleTriadCards[card.ID] = true
 				}
 			}
+			if len(ms.Store.Actions) > 0 {
+				sets.hasActions = true
+				sets.actions = make(map[int]bool, len(ms.Store.Actions))
+				for _, act := range ms.Store.Actions {
+					sets.actions[act.ID] = true
+				}
+			}
 			if len(ms.Store.BGMs) > 0 {
 				sets.hasBGMs = true
 				sets.bgms = make(map[int]bool, len(ms.Store.BGMs))
@@ -358,7 +375,7 @@ func (s *Service) loadPrevEntityIDSetsLocked(region, patch string) (prevEntityID
 	}
 
 	var wg sync.WaitGroup
-	wg.Add(11)
+	wg.Add(12)
 
 	go func() {
 		defer wg.Done()
@@ -497,6 +514,29 @@ func (s *Service) loadPrevEntityIDSetsLocked(region, patch string) (prevEntityID
 			}
 			sets.tripleTriadCards = m
 			sets.hasTripleTriadCards = len(m) > 0
+		}
+	}()
+
+	go func() {
+		defer wg.Done()
+		m := make(map[int]bool)
+		if sh := loadSchemaNameSheet(arch, schemasFS, "Action", exdLang, "Name"); sh != nil {
+			for id, row := range sh.Rows {
+				if id > 0 && strings.TrimSpace(sh.Str(row, "Name")) != "" {
+					m[id] = true
+				}
+			}
+		}
+		if sh := loadSchemaNameSheet(arch, schemasFS, "CraftAction", exdLang, "Name"); sh != nil {
+			for id, row := range sh.Rows {
+				if id > 0 && strings.TrimSpace(sh.Str(row, "Name")) != "" {
+					m[id] = true
+				}
+			}
+		}
+		if len(m) > 0 {
+			sets.actions = m
+			sets.hasActions = true
 		}
 	}()
 

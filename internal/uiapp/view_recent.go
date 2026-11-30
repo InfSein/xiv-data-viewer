@@ -19,6 +19,7 @@ type recentCounts struct {
 	mount       int
 	companion   int
 	tripletriad int
+	action      int
 	music       int
 }
 
@@ -214,6 +215,22 @@ func (a *App) resolveHistoryEntry(rec config.HistoryRecord) (resolvedRecentEntry
 			aliases:  []string{card.NameZh, card.NameJa, card.NameEn, card.CardNumberLabel, card.CardTypeName, card.ItemName, sub},
 		}, true
 
+	case config.RecordKindAction:
+		act := a.service.GetActionDetail(rec.ID, 0)
+		if act == nil {
+			return resolvedRecentEntry{}, false
+		}
+		sub := a.formatActionRowSubtitle(*act)
+		return resolvedRecentEntry{
+			kind:     rec.Kind,
+			id:       rec.ID,
+			title:    act.NameCn,
+			subtitle: sub,
+			meta:     a.formatActionRowMeta(*act),
+			iconID:   act.IconID,
+			aliases:  []string{act.NameZh, act.NameJa, act.NameEn, act.ClassJobName, act.CategoryName, sub},
+		}, true
+
 	case config.RecordKindBGM, config.RecordKindOrchestrion:
 		m := a.service.GetMusicDetail(config.MusicKindOfRecord(rec.Kind), rec.ID)
 		if m == nil {
@@ -265,6 +282,8 @@ func (a *App) filteredRecentEntries() ([]resolvedRecentEntry, recentCounts) {
 			counts.companion++
 		case config.RecordKindTripleTriadCard:
 			counts.tripletriad++
+		case config.RecordKindAction:
+			counts.action++
 		case config.RecordKindBGM, config.RecordKindOrchestrion:
 			counts.music++
 		}
@@ -318,6 +337,7 @@ func (a *App) selectRecentEntry(kind config.RecordKind, id int) {
 	a.recentMount = nil
 	a.recentCompanion = nil
 	a.recentTTCard = nil
+	a.recentAction = nil
 	a.recentMusicDetail = nil
 
 	switch kind {
@@ -362,6 +382,9 @@ func (a *App) selectRecentEntry(kind config.RecordKind, id int) {
 	case config.RecordKindTripleTriadCard:
 		a.recentTTCard = a.service.GetTripleTriadCardDetail(id)
 		a.recentTTScroll.Y = 0
+	case config.RecordKindAction:
+		a.recentAction = a.service.GetActionDetail(id, 0)
+		a.recentActionScroll.Y = 0
 	case config.RecordKindBGM, config.RecordKindOrchestrion:
 		a.recentMusicDetail = a.service.GetMusicDetail(config.MusicKindOfRecord(kind), id)
 		a.recentMusicScroll.Y = 0
@@ -454,6 +477,10 @@ func (a *App) ensureRecentSelection() {
 					if a.recentTTCard != nil {
 						return
 					}
+				case config.RecordKindAction:
+					if a.recentAction != nil {
+						return
+					}
 				case config.RecordKindBGM, config.RecordKindOrchestrion:
 					if a.recentMusicDetail != nil {
 						return
@@ -505,6 +532,9 @@ func (a *App) refreshRecentAndFavoriteDetails() {
 	if a.favSelectedTTCardID > 0 {
 		a.selectFavoriteTripleTriad(a.favSelectedTTCardID, false)
 	}
+	if a.favSelectedActionID > 0 {
+		a.selectFavoriteAction(a.favSelectedActionID, false)
+	}
 	if a.favMusicDetail != nil {
 		a.selectFavoriteMusic(a.favMusicDetail.Kind, a.favMusicDetail.ID, false)
 	}
@@ -536,6 +566,8 @@ func (a *App) recentKindTag(kind config.RecordKind) (string, pillKind) {
 		return a.t("recent.tag_companion"), pillAccent
 	case config.RecordKindTripleTriadCard:
 		return a.t("recent.tag_tripletriad"), pillWarning
+	case config.RecordKindAction:
+		return a.t("recent.tag_action"), pillPositive
 	case config.RecordKindBGM, config.RecordKindOrchestrion:
 		return a.t("recent.tag_music"), pillAccent
 	default:
@@ -607,6 +639,7 @@ func (a *App) renderRecentListPane(c *ui.Context) {
 				{"mount", a.t("recent.filter_mount"), counts.mount},
 				{"companion", a.t("recent.filter_companion"), counts.companion},
 				{"tripletriad", a.t("recent.filter_tripletriad"), counts.tripletriad},
+				{"action", a.t("recent.filter_action"), counts.action},
 				{"music", a.t("recent.filter_music"), counts.music},
 			}
 			ui.Row(c).FillWidth().Gap(4).Wrap().AlignItems(ui.Center).Children(func() {
@@ -795,6 +828,15 @@ func (a *App) renderRecentDetailPane(c *ui.Context) {
 			onJumpQuest:    a.inspectQuestFromOtherTab,
 			onJumpDuty:     a.inspectDutyFromOtherTab,
 			onJumpAch:      a.inspectAchievementFromOtherTab,
+		})
+	case config.RecordKindAction:
+		a.renderActionDetailWithOpts(c, actionDetailPaneOpts{
+			keyPrefix:      "recent-action",
+			showOpenInMain: true,
+			action:         a.recentAction,
+			scroll:         &a.recentActionScroll,
+			onJumpQuest:    a.inspectQuestFromOtherTab,
+			onJumpAction:   a.inspectActionFromOtherTab,
 		})
 	case config.RecordKindBGM, config.RecordKindOrchestrion:
 		targetKind := a.recentSelectedKind

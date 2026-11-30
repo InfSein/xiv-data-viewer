@@ -34,7 +34,7 @@ func (a *App) diffTextFilterLabels() []string {
 	}
 }
 
-var diffEntityModes = []string{"all", "item", "quest", "leve", "achievement", "duty", "mount", "companion", "tripletriad", "bgm", "icon", "text"}
+var diffEntityModes = []string{"all", "item", "quest", "leve", "achievement", "duty", "mount", "companion", "tripletriad", "action", "bgm", "icon", "text"}
 
 func (a *App) diffEntityLabels() []string {
 	return []string{
@@ -47,6 +47,7 @@ func (a *App) diffEntityLabels() []string {
 		a.t("diff.entity_mount"),
 		a.t("diff.entity_companion"),
 		a.t("diff.entity_tripletriad"),
+		a.t("diff.entity_action"),
 		a.t("diff.entity_bgm"),
 		a.t("diff.entity_icon"),
 		a.t("diff.entity_text"),
@@ -66,7 +67,7 @@ func canInspectDiffEntry(entry backup.DiffItemEntry) bool {
 		return false
 	}
 	switch entry.EntityType {
-	case "item", "quest", "leve", "achievement", "duty", "mount", "companion", "tripletriad", "bgm", "icon":
+	case "item", "quest", "leve", "achievement", "duty", "mount", "companion", "tripletriad", "action", "bgm", "icon":
 		return true
 	default:
 		return false
@@ -94,6 +95,8 @@ func (a *App) inspectDiffEntry(entry backup.DiffItemEntry) {
 		a.inspectCompanionFromOtherTab(entry.ID)
 	case "tripletriad":
 		a.inspectTripleTriadFromOtherTab(entry.ID)
+	case "action":
+		a.inspectActionFromOtherTab(entry.ID)
 	case "bgm":
 		a.inspectBGMFromOtherTab(entry.ID)
 	case "icon":
@@ -209,6 +212,8 @@ func (a *App) renderDiffView(c *ui.Context) {
 					{a.t("diff.stat_added_mounts"), sum.AddedMounts, "+" + formatInt(sum.AddedMounts), t.successText},
 					{a.t("diff.stat_added_companions"), sum.AddedCompanions, "+" + formatInt(sum.AddedCompanions), t.successText},
 					{a.t("diff.stat_added_tripletriad"), sum.AddedTripleTriadCards, "+" + formatInt(sum.AddedTripleTriadCards), t.successText},
+					{a.t("diff.stat_added_actions"), sum.AddedActions, "+" + formatInt(sum.AddedActions), t.successText},
+					{a.t("diff.stat_modified_actions"), sum.ModifiedActions, formatInt(sum.ModifiedActions), t.warningText},
 					{a.t("diff.stat_added_bgms"), sum.AddedBGMs, "+" + formatInt(sum.AddedBGMs), t.successText},
 					{a.t("diff.stat_modified_bgms"), sum.ModifiedBGMs, formatInt(sum.ModifiedBGMs), t.warningText},
 				}
@@ -348,9 +353,14 @@ func (a *App) renderDiffView(c *ui.Context) {
 							if i > 0 {
 								kitSeparator(c, false).Margin(0, 16)
 							}
+							hasLongDiff := entry.ChangeType == "modified" && hasLongTextFieldChange(entry.Changes)
+							rowAlign := ui.Center
+							if hasLongDiff {
+								rowAlign = ui.Start
+							}
 							row := ui.Row(c.Key(fmt.Sprintf("df-row-%s-%d", entry.EntityType, entry.ID))).
 								FillWidth().Padding(10, 16).Gap(diffColGap).
-								AlignItems(ui.Center).Transition(colorTransition(motionFast))
+								AlignItems(rowAlign).Transition(colorTransition(motionFast))
 							if row.Hovered() {
 								row.Background(t.tint(0.85))
 							}
@@ -378,6 +388,8 @@ func (a *App) renderDiffView(c *ui.Context) {
 											drawPill(c, a.t("diff.tag_companion"), pillAccent)
 										case "tripletriad":
 											drawPill(c, a.t("diff.tag_tripletriad"), pillWarning)
+										case "action":
+											drawPill(c, a.t("diff.tag_action"), pillPositive)
 										case "bgm":
 											drawPill(c, a.t("diff.tag_bgm"), pillAccent)
 										default:
@@ -435,15 +447,17 @@ func (a *App) renderDiffView(c *ui.Context) {
 									}
 								})
 
-								ui.Row(c).Grow(1).Shrink(1).MinWidth(diffColChgMin).Gap(10).Wrap().AlignItems(ui.Center).Children(func() {
+								ui.Column(c).Grow(1).Shrink(1).MinWidth(diffColChgMin).Gap(8).Children(func() {
 									if entry.ChangeType == "added" && entry.EntityType == "achievement" {
-										a.renderAddedAchievementInlineSummary(c, entry)
+										ui.Row(c).FillWidth().Gap(10).Wrap().AlignItems(ui.Center).Children(func() {
+											a.renderAddedAchievementInlineSummary(c, entry)
+										})
 										return
 									}
 									if entry.ChangeType != "modified" {
 										return
 									}
-									renderDiffFieldChanges(c, entry.Changes)
+									a.renderDiffFieldChanges(c, fmt.Sprintf("%s-%d", entry.EntityType, entry.ID), entry.Changes)
 								})
 							})
 						}
@@ -623,8 +637,8 @@ func (a *App) renderAchievementDiffTable(c *ui.Context) {
 						}
 						ui.Text(c, desc).FontSize(t.text.xs).TextColor(t.subdued)
 						if entry.ChangeType == "modified" && len(entry.Changes) > 0 {
-							ui.Row(c).FillWidth().Gap(8).Wrap().AlignItems(ui.Center).Children(func() {
-								renderDiffFieldChanges(c, entry.Changes)
+							ui.Column(c).FillWidth().Gap(6).Children(func() {
+								a.renderDiffFieldChanges(c, fmt.Sprintf("ach-%d", entry.ID), entry.Changes)
 							})
 						}
 					})
@@ -1074,17 +1088,85 @@ func (a *App) renderSnapshotDownloadProgressCard(c *ui.Context) {
 }
 
 // renderDiffFieldChanges 绘制结构化字段前后变更明细（供通用实体与成就表格复用）。
-func renderDiffFieldChanges(c *ui.Context, changes []backup.ItemFieldChange) {
-	t := themeOf(c)
+func isLongTextFieldChange(chg backup.ItemFieldChange) bool {
+	if chg.Field == "description" {
+		return true
+	}
+	if strings.Contains(chg.Before, "\n") || strings.Contains(chg.After, "\n") {
+		return true
+	}
+	return len([]rune(chg.Before)) > 48 || len([]rune(chg.After)) > 48
+}
+
+func hasLongTextFieldChange(changes []backup.ItemFieldChange) bool {
 	for _, chg := range changes {
-		ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
-			ui.Text(c, chg.Label).FontSize(t.text.micro).TextColor(t.muted)
-			ui.Box(c).Padding(1, 4).Radius(t.radius.xs).Background(t.delBg).Children(func() {
-				numText(c, chg.Before).FontSize(t.text.micro).TextColor(t.delText).Strikethrough()
+		if isLongTextFieldChange(chg) {
+			return true
+		}
+	}
+	return false
+}
+
+func (a *App) renderDiffFieldChanges(c *ui.Context, entryKey string, changes []backup.ItemFieldChange) {
+	t := themeOf(c)
+	var shortChanges []backup.ItemFieldChange
+	var longChanges []backup.ItemFieldChange
+	for _, chg := range changes {
+		if isLongTextFieldChange(chg) {
+			longChanges = append(longChanges, chg)
+		} else {
+			shortChanges = append(shortChanges, chg)
+		}
+	}
+
+	if len(shortChanges) > 0 {
+		ui.Row(c).FillWidth().Gap(10).Wrap().AlignItems(ui.Center).Children(func() {
+			for _, chg := range shortChanges {
+				ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
+					ui.Text(c, chg.Label).FontSize(t.text.micro).TextColor(t.muted).SingleLine()
+					ui.Box(c).Padding(1, 4).Radius(t.radius.xs).Background(t.delBg).Children(func() {
+						numText(c, chg.Before).FontSize(t.text.micro).TextColor(t.delText).Strikethrough()
+					})
+					ui.Text(c, "→").FontSize(t.text.micro).TextColor(t.muted).SingleLine()
+					ui.Box(c).Padding(1, 4).Radius(t.radius.xs).Background(t.insBg).Children(func() {
+						numText(c, chg.After).FontSize(t.text.micro).FontWeight(500).TextColor(t.insText)
+					})
+				})
+			}
+		})
+	}
+
+	for idx, chg := range longChanges {
+		expKey := fmt.Sprintf("fld-%s-%s-%d", entryKey, chg.Field, idx)
+		expanded := a.diffTextExpanded != nil && a.diffTextExpanded[expKey]
+		bSpans, aSpans := backup.ComputeInlineTextDiffSpans(chg.Before, chg.After)
+		dispB, dispBSpans, truncB := sliceTextSnippet(chg.Before, bSpans, diffTextSnipLimit, expanded)
+		dispA, dispASpans, truncA := sliceTextSnippet(chg.After, aSpans, diffTextSnipLimit, expanded)
+		truncated := truncB || truncA
+
+		ui.Column(c.Key(expKey)).FillWidth().Gap(4).Children(func() {
+			ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(8).Children(func() {
+				ui.Text(c, chg.Label).FontSize(t.text.micro).FontWeight(500).TextColor(t.muted).SingleLine()
+				if truncated || expanded {
+					lbl := a.t("text_search.expand_text")
+					if expanded {
+						lbl = a.t("text_search.collapse_text")
+					}
+					if kitButton(c, "df-fld-exp-"+expKey, lbl, btnOpts{variant: btnGhost, size: btnSizeXs}) {
+						if a.diffTextExpanded == nil {
+							a.diffTextExpanded = make(map[string]bool)
+						}
+						a.diffTextExpanded[expKey] = !expanded
+					}
+				}
 			})
-			ui.Text(c, "→").FontSize(t.text.micro).TextColor(t.muted)
-			ui.Box(c).Padding(1, 4).Radius(t.radius.xs).Background(t.insBg).Children(func() {
-				numText(c, chg.After).FontSize(t.text.micro).FontWeight(500).TextColor(t.insText)
+			ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Stretch).Children(func() {
+				ui.Box(c).Grow(1).Shrink(1).Basis(0).MinWidth(120).Children(func() {
+					renderTextDiffCell(c, dispB, dispBSpans, true, t)
+				})
+				ui.Box(c).Grow(1).Shrink(1).Basis(0).MinWidth(120).Children(func() {
+					renderTextDiffCell(c, dispA, dispASpans, false, t)
+				})
 			})
 		})
 	}

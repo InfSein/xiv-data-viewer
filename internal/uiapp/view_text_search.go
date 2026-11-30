@@ -378,6 +378,8 @@ func (a *App) inspectTextSearchHit(hit gamedata.TextSearchHit) {
 		a.inspectCompanionFromOtherTab(hit.JumpID)
 	case "tripletriad":
 		a.inspectTripleTriadFromOtherTab(hit.JumpID)
+	case "action":
+		a.inspectActionFromOtherTab(hit.JumpID)
 	case "bgm":
 		a.inspectBGMFromOtherTab(hit.JumpID)
 	case "orchestrion":
@@ -403,6 +405,8 @@ func (a *App) textSearchJumpTooltip(kind string) string {
 		return a.t("text_search.jump_companion")
 	case "tripletriad":
 		return a.t("text_search.jump_tripletriad")
+	case "action":
+		return a.t("text_search.jump_action")
 	case "bgm", "orchestrion":
 		return a.t("text_search.jump_music")
 	default:

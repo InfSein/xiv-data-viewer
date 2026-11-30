@@ -930,6 +930,8 @@ func (a *App) iconUsageKindBadge(kind string) (string, pillKind) {
 		return a.t("icons.usage_kind_companion"), pillAccent
 	case "tripletriad":
 		return a.t("icons.usage_kind_tripletriad"), pillWarning
+	case "action":
+		return a.t("icons.usage_kind_action"), pillPositive
 	default:
 		return kind, pillOutline
 	}
@@ -953,6 +955,8 @@ func (a *App) openIconUsageRef(u gamedata.IconUsageRef) {
 		a.inspectCompanionFromOtherTab(u.ID)
 	case "tripletriad":
 		a.inspectTripleTriadFromOtherTab(u.ID)
+	case "action":
+		a.inspectActionFromOtherTab(u.ID)
 	}
 }
 

@@ -21,6 +21,7 @@ type favoriteTabCounts struct {
 	mount       int
 	companion   int
 	tripletriad int
+	action      int
 	music       int
 }
 
@@ -153,6 +154,22 @@ func (a *App) favoriteTripleTriadAll() []gamedata.TripleTriadCardEntry {
 	return out
 }
 
+func (a *App) favoriteActionsAll() []gamedata.JobActionEntry {
+	if a.service == nil {
+		return nil
+	}
+	var out []gamedata.JobActionEntry
+	for _, rec := range a.records.Favorites {
+		if rec.Kind != config.RecordKindAction {
+			continue
+		}
+		if act := a.service.GetActionDetail(rec.ID, 0); act != nil {
+			out = append(out, *act)
+		}
+	}
+	return out
+}
+
 func (a *App) favoriteMusicAll() []gamedata.MusicEntry {
 	if a.service == nil {
 		return nil
@@ -178,9 +195,10 @@ func (a *App) favoriteCounts() favoriteTabCounts {
 	mounts := a.favoriteMountsAll()
 	comps := a.favoriteCompanionsAll()
 	cards := a.favoriteTripleTriadAll()
+	actions := a.favoriteActionsAll()
 	musics := a.favoriteMusicAll()
 	return favoriteTabCounts{
-		total:       len(items) + len(quests) + len(leves) + len(achs) + len(duties) + len(mounts) + len(comps) + len(cards) + len(musics),
+		total:       len(items) + len(quests) + len(leves) + len(achs) + len(duties) + len(mounts) + len(comps) + len(cards) + len(actions) + len(musics),
 		item:        len(items),
 		quest:       len(quests),
 		leve:        len(leves),
@@ -189,6 +207,7 @@ func (a *App) favoriteCounts() favoriteTabCounts {
 		mount:       len(mounts),
 		companion:   len(comps),
 		tripletriad: len(cards),
+		action:      len(actions),
 		music:       len(musics),
 	}
 }
@@ -752,6 +771,11 @@ func (a *App) syncFavoritesSelectionAfterRemoval(kind config.RecordKind, id int)
 			a.favSelectedTTCardID = 0
 			a.favTTCard = nil
 		}
+	case config.RecordKindAction:
+		if a.favSelectedActionID == id {
+			a.favSelectedActionID = 0
+			a.favAction = nil
+		}
 	case config.RecordKindBGM, config.RecordKindOrchestrion:
 		key := config.MusicKindOfRecord(kind) + ":" + strconv.Itoa(id)
 		if a.favSelectedMusicKey == key {
@@ -862,6 +886,18 @@ func (a *App) restoreFavoriteSelections() {
 				a.favTTPageStr = strconv.Itoa(page)
 				a.favSelectedTTCardID = lv.FavTripleTriadCardID
 				a.scrollFavTTListToID = lv.FavTripleTriadCardID
+				break
+			}
+		}
+	}
+	if lv.FavActionID > 0 && a.isFavorite(config.RecordKindAction, lv.FavActionID) {
+		filtered, _ := a.filteredFavoriteActions()
+		for idx, act := range filtered {
+			if act.ID == lv.FavActionID {
+				page := idx/30 + 1
+				a.favActionPage = page
+				a.favActionPageStr = strconv.Itoa(page)
+				a.favSelectedActionID = lv.FavActionID
 				break
 			}
 		}
@@ -1027,6 +1063,28 @@ func (a *App) ensureFavoriteSelection() {
 			a.selectFavoriteTripleTriad(all[0].ID, false)
 		}
 
+	case "action":
+		filtered, total := a.filteredFavoriteActions()
+		if total == 0 {
+			a.favSelectedActionID = 0
+			a.favAction = nil
+			return
+		}
+		if a.favSelectedActionID > 0 && a.isFavorite(config.RecordKindAction, a.favSelectedActionID) {
+			if a.favAction == nil {
+				a.selectFavoriteAction(a.favSelectedActionID, false)
+			}
+			return
+		}
+		if len(filtered) > 0 {
+			a.selectFavoriteAction(filtered[0].ID, false)
+			return
+		}
+		all := a.favoriteActionsAll()
+		if len(all) > 0 {
+			a.selectFavoriteAction(all[0].ID, false)
+		}
+
 	case "music":
 		filtered, total := a.filteredFavoriteMusic()
 		if total == 0 {
@@ -1098,6 +1156,8 @@ func (a *App) renderFavoritesView(c *ui.Context) {
 				a.renderFavoritesCompanionsTab(c)
 			case "tripletriad":
 				a.renderFavoritesTripleTriadTab(c)
+			case "action":
+				a.renderFavoritesActionsTab(c)
 			case "music":
 				a.renderFavoritesMusicTab(c)
 			default:
@@ -1126,6 +1186,7 @@ func (a *App) renderFavoritesTabHeader(c *ui.Context, counts favoriteTabCounts) 
 		{"mount", a.t("favorites.tab_mount"), a.t("favorites.tab_mount_a11y"), counts.mount, icoMount, icoMountFill},
 		{"companion", a.t("favorites.tab_companion"), a.t("favorites.tab_companion_a11y"), counts.companion, icoCompanion, icoCompanionFill},
 		{"tripletriad", a.t("favorites.tab_tripletriad"), a.t("favorites.tab_tripletriad_a11y"), counts.tripletriad, icoTripleTriad, icoTripleTriadFill},
+		{"action", a.t("favorites.tab_action"), a.t("favorites.tab_action_a11y"), counts.action, icoAction, icoActionFill},
 		{"music", a.t("favorites.tab_music"), a.t("favorites.tab_music_a11y"), counts.music, icoMusic, icoMusicFill},
 	}
 
@@ -2214,6 +2275,176 @@ func (a *App) renderFavoritesTripleTriadTab(c *ui.Context) {
 				onJumpQuest:    a.inspectQuestFromOtherTab,
 				onJumpDuty:     a.inspectDutyFromOtherTab,
 				onJumpAch:      a.inspectAchievementFromOtherTab,
+			})
+		},
+	)
+}
+
+func (a *App) filteredFavoriteActions() ([]gamedata.JobActionEntry, int) {
+	all := a.favoriteActionsAll()
+	qRaw := strings.TrimSpace(a.favActionQ)
+	qLower := strings.ToLower(qRaw)
+	numID := parseSearchNumericID(qRaw)
+	flt := a.favActionFilter
+	if flt == "" {
+		flt = "all"
+	}
+
+	filtered := make([]gamedata.JobActionEntry, 0, len(all))
+	for _, act := range all {
+		switch flt {
+		case "pve":
+			if act.IsPvP {
+				continue
+			}
+		case "pvp":
+			if !act.IsPvP {
+				continue
+			}
+		case "role":
+			if !act.IsRoleAction {
+				continue
+			}
+		}
+		if qLower != "" && !matchRecordSearch(qLower, numID, act.ID, act.NameCn, act.NameZh, act.NameJa, act.NameEn, act.ClassJobName, act.CategoryName) {
+			continue
+		}
+		filtered = append(filtered, act)
+	}
+	return filtered, len(all)
+}
+
+func (a *App) selectFavoriteAction(actionID int, record bool) {
+	if a.service == nil || actionID <= 0 {
+		return
+	}
+	detail := a.service.GetActionDetail(actionID, 0)
+	if detail == nil {
+		return
+	}
+	a.favSelectedActionID = actionID
+	a.favAction = detail
+	a.favActionDetailScroll.Y = 0
+	if record {
+		changed := a.records.LastVisited.FavActionID != actionID
+		a.records.LastVisited.FavActionID = actionID
+		if !a.recordRecent(config.RecordKindAction, actionID) && changed {
+			a.saveRecordsAsync()
+		}
+	}
+}
+
+func (a *App) hasFavActionFilter() bool {
+	return strings.TrimSpace(a.favActionQ) != "" || (a.favActionFilter != "" && a.favActionFilter != "all")
+}
+
+func (a *App) resetFavActionFilters() {
+	a.favActionQ = ""
+	a.favActionFilter = "all"
+	a.favActionPage = 1
+	a.favActionPageStr = "1"
+	a.favActionScroll.Y = 0
+}
+
+func (a *App) renderFavoritesActionsTab(c *ui.Context) {
+	t := themeOf(c)
+	filtered, totalAll := a.filteredFavoriteActions()
+	page, totalPages, start, end := paginateListRange(len(filtered), a.favActionPage, 30)
+	if page != a.favActionPage {
+		a.favActionPage = page
+		a.favActionPageStr = strconv.Itoa(page)
+	}
+	pageItems := filtered[start:end]
+
+	kitResizer(c, "fav-action-split", &a.listW, itemListMinWidth, itemListMaxWidth, 8, a.t("shell.resize_action_jobs"),
+		func() {
+			kitPanel(c, a.panelRadius(c)).Fill().Children(func() {
+				ui.Column(c).FillWidth().Padding(10, 12, 10, 12).Gap(8).
+					BorderWidth(0, 0, hairline, 0).BorderColor(t.border).Children(func() {
+					ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(6).Children(func() {
+						ui.Row(c).Gap(6).AlignItems(ui.Baseline).Grow(1).Shrink(1).Children(func() {
+							ui.Text(c, a.t("actions.title")).FontSize(t.text.base).FontWeight(600).TextColor(t.foreground).SingleLine()
+							numText(c, a.tf("common.items_count", "count", formatInt(len(filtered)))).FontSize(t.text.xs).TextColor(t.muted).SingleLine()
+						})
+						if a.hasFavActionFilter() {
+							if kitButton(c, "fav-act-reset", a.t("common.reset"), btnOpts{variant: btnGhost, size: btnSizeSm}) {
+								a.resetFavActionFilters()
+							}
+						}
+					})
+
+					a.renderPageSearchInput(c, "fav-act-search", &a.favActionQ, a.t("search.action_all_placeholder"), a.t("search.action_label"), func() {
+						a.favActionPage = 1
+						a.favActionPageStr = "1"
+						a.favActionScroll.Y = 0
+					})
+
+					scopes := []struct{ id, label string }{
+						{"all", a.t("common.all")},
+						{"pve", a.t("actions.mode_pve")},
+						{"pvp", a.t("actions.mode_pvp")},
+						{"role", a.t("actions.group_role")},
+					}
+					ui.Row(c).FillWidth().Gap(4).Wrap().AlignItems(ui.Center).Children(func() {
+						for _, sc := range scopes {
+							active := a.favActionFilter == sc.id || (a.favActionFilter == "" && sc.id == "all")
+							if kitToggleChip(c, "fav-act-flt-"+sc.id, sc.label, "", active, nil) {
+								a.favActionFilter = sc.id
+								a.favActionPage = 1
+								a.favActionPageStr = "1"
+								a.favActionScroll.Y = 0
+							}
+						}
+					})
+				})
+
+				if totalAll == 0 {
+					kitEmpty(c, icoStar, a.t("favorites.empty_action_title"), a.t("favorites.empty_action_desc"), func() {
+						if kitButton(c, "fav-go-act", a.t("favorites.browse_actions"), btnOpts{variant: btnOutline, size: btnSizeSm}) {
+							a.navigateTab(tabActions)
+						}
+					})
+				} else if len(pageItems) == 0 {
+					kitEmpty(c, icoSearch, a.t("actions.empty_title"), a.t("actions.empty_desc"), func() {
+						if kitButton(c, "fav-act-empty-reset", a.t("common.reset_filters"), btnOpts{variant: btnOutline, size: btnSizeSm}) {
+							a.resetFavActionFilters()
+						}
+					})
+				} else {
+					ui.Scroll(c.Key("fav-act-list-scroll")).TrackScroll(&a.favActionScroll).Grow(1).Shrink(1).Children(func() {
+						ui.Column(c).FillWidth().Padding(6, 8).Gap(2).Children(func() {
+							for _, act := range pageItems {
+								isSel := act.ID == a.favSelectedActionID
+								if a.renderActionListRow(c, fmt.Sprintf("fav-act-row-%d", act.ID), act, isSel, true) {
+									a.selectFavoriteAction(act.ID, true)
+								}
+							}
+						})
+					})
+				}
+
+				a.renderPaginationBar(
+					c,
+					"fav-act-pg",
+					page,
+					totalPages,
+					&a.favActionPageStr,
+					func(next int) {
+						a.favActionPage = next
+						a.favActionPageStr = strconv.Itoa(next)
+						a.favActionScroll.Y = 0
+					},
+				)
+			})
+		},
+		func() {
+			a.renderActionDetailWithOpts(c, actionDetailPaneOpts{
+				keyPrefix:      "fav-action",
+				showOpenInMain: true,
+				action:         a.favAction,
+				scroll:         &a.favActionDetailScroll,
+				onJumpQuest:    a.inspectQuestFromOtherTab,
+				onJumpAction:   a.inspectActionFromOtherTab,
 			})
 		},
 	)

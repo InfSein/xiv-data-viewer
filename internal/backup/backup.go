@@ -183,6 +183,9 @@ type DiffSummary struct {
 	AddedTripleTriadCards     int  `json:"addedTripleTriadCards"`
 	ModifiedTripleTriadCards  int  `json:"modifiedTripleTriadCards"`
 	RemovedTripleTriadCards   int  `json:"removedTripleTriadCards"`
+	AddedActions              int  `json:"addedActions"`
+	ModifiedActions           int  `json:"modifiedActions"`
+	RemovedActions            int  `json:"removedActions"`
 	AddedBGMs                 int  `json:"addedBgms"`
 	ModifiedBGMs              int  `json:"modifiedBgms"`
 	RemovedBGMs               int  `json:"removedBgms"`
@@ -413,6 +416,28 @@ type compactTripleTriadCardRecord struct {
 	OpponentsSummary   string
 }
 
+type compactActionRecord struct {
+	ID              int
+	NameCn          string
+	NameEn          string
+	NameJa          string
+	IconID          int
+	ClassJobName    string
+	CategoryName    string
+	Level           int
+	IsPvP           bool
+	IsRoleAction    bool
+	CastTime100ms   int
+	RecastTime100ms int
+	MaxCharges      int
+	EffectiveRange  int
+	EffectRange     int
+	CastType        int
+	XAxisModifier   int
+	CostLabel       string
+	Description     string
+}
+
 type snapshotPayload struct {
 	Meta             VersionBackupMeta
 	RecipeCount      int
@@ -424,6 +449,7 @@ type snapshotPayload struct {
 	Mounts           []compactMountRecord
 	Companions       []compactCompanionRecord
 	TripleTriadCards []compactTripleTriadCardRecord
+	Actions          []compactActionRecord
 	BGMs             []compactBGMRecord
 	Icons            []compactIconRecord
 }
@@ -1527,6 +1553,7 @@ func (s *Service) compareVersions(query VersionDiffQuery, paginate bool) (Versio
 	allEntries = append(allEntries, diffMounts(lang, fromSnap, toSnap, &summary)...)
 	allEntries = append(allEntries, diffCompanions(lang, fromSnap, toSnap, &summary)...)
 	allEntries = append(allEntries, diffTripleTriadCards(lang, fromSnap, toSnap, &summary)...)
+	allEntries = append(allEntries, diffActions(lang, fromSnap, toSnap, &summary)...)
 	allEntries = append(allEntries, diffBGMs(lang, fromSnap, toSnap, &summary)...)
 	iconEntries := diffIcons(lang, fromSnap, toSnap, &summary)
 	if needIcons {
@@ -2819,6 +2846,218 @@ func diffSingleTripleTriadCard(lang i18n.Lang, before, after compactTripleTriadC
 	return changes
 }
 
+func actionDiffCategoryLabel(lang i18n.Lang, a compactActionRecord) string {
+	var parts []string
+	if a.IsPvP {
+		parts = append(parts, "PvP")
+	}
+	if a.ClassJobName != "" {
+		parts = append(parts, a.ClassJobName)
+	} else if a.IsRoleAction {
+		parts = append(parts, i18n.T(lang, "actions.group_role"))
+	} else if a.IsPvP {
+		parts = append(parts, i18n.T(lang, "actions.pvp_group_common"))
+	}
+	if a.CategoryName != "" {
+		parts = append(parts, a.CategoryName)
+	}
+	return strings.Join(parts, " · ")
+}
+
+func formatActionDuration100ms(lang i18n.Lang, d100ms int, isCast bool) string {
+	if d100ms <= 0 {
+		if isCast {
+			return i18n.T(lang, "actions.cast_instant")
+		}
+		return "-"
+	}
+	sec := float64(d100ms) / 10.0
+	var num string
+	if d100ms%10 == 0 {
+		num = strconv.Itoa(d100ms / 10)
+	} else {
+		num = strconv.FormatFloat(sec, 'f', 1, 64)
+	}
+	return i18n.Tf(lang, "actions.seconds_val", "sec", num)
+}
+
+func formatActionRangeDiff(lang i18n.Lang, r int) string {
+	if r <= 0 {
+		return i18n.T(lang, "actions.range_self")
+	}
+	return i18n.Tf(lang, "actions.meters_val", "m", strconv.Itoa(r))
+}
+
+func formatActionRadiusDiff(lang i18n.Lang, effectRange, castType, xMod int) string {
+	if effectRange <= 0 {
+		return i18n.T(lang, "actions.radius_single")
+	}
+	if castType == 4 && xMod > 0 {
+		return i18n.Tf(lang, "actions.radius_line_val", "len", strconv.Itoa(effectRange), "wid", strconv.Itoa(xMod))
+	}
+	return i18n.Tf(lang, "actions.meters_val", "m", strconv.Itoa(effectRange))
+}
+
+func diffActions(lang i18n.Lang, fromSnap, toSnap *snapshotPayload, summary *DiffSummary) []DiffItemEntry {
+	if len(fromSnap.Actions) == 0 && len(toSnap.Actions) == 0 {
+		return nil
+	}
+	fromMap := make(map[int]compactActionRecord, len(fromSnap.Actions))
+	for _, a := range fromSnap.Actions {
+		fromMap[a.ID] = a
+	}
+	toMap := make(map[int]compactActionRecord, len(toSnap.Actions))
+	for _, a := range toSnap.Actions {
+		toMap[a.ID] = a
+	}
+
+	var entries []DiffItemEntry
+	for _, toA := range toSnap.Actions {
+		fromA, existed := fromMap[toA.ID]
+		if !existed {
+			summary.AddedActions++
+			afterSummary := actionDiffCategoryLabel(lang, toA)
+			if toA.Level > 0 {
+				if afterSummary != "" {
+					afterSummary = fmt.Sprintf("Lv.%d · %s", toA.Level, afterSummary)
+				} else {
+					afterSummary = fmt.Sprintf("Lv.%d", toA.Level)
+				}
+			}
+			entries = append(entries, DiffItemEntry{
+				ID:           toA.ID,
+				EntityType:   "action",
+				ChangeType:   "added",
+				NameCn:       toA.NameCn,
+				NameEn:       toA.NameEn,
+				NameJa:       toA.NameJa,
+				IconID:       toA.IconID,
+				EquipLevel:   toA.Level,
+				CategoryName: actionDiffCategoryLabel(lang, toA),
+				Changes: []ItemFieldChange{{
+					Field:  "action",
+					Label:  i18n.T(lang, "backup.action_added"),
+					Before: "-",
+					After:  nonEmptyOr(afterSummary, i18n.T(lang, "diff.change_added")),
+				}},
+			})
+			continue
+		}
+		if changes := diffSingleAction(lang, fromA, toA); len(changes) > 0 {
+			summary.ModifiedActions++
+			entries = append(entries, DiffItemEntry{
+				ID:           toA.ID,
+				EntityType:   "action",
+				ChangeType:   "modified",
+				NameCn:       toA.NameCn,
+				NameEn:       toA.NameEn,
+				NameJa:       toA.NameJa,
+				IconID:       toA.IconID,
+				EquipLevel:   toA.Level,
+				CategoryName: actionDiffCategoryLabel(lang, toA),
+				Changes:      changes,
+			})
+		}
+	}
+
+	for _, fromA := range fromSnap.Actions {
+		if _, exists := toMap[fromA.ID]; !exists {
+			summary.RemovedActions++
+			entries = append(entries, DiffItemEntry{
+				ID:           fromA.ID,
+				EntityType:   "action",
+				ChangeType:   "removed",
+				NameCn:       fromA.NameCn,
+				NameEn:       fromA.NameEn,
+				NameJa:       fromA.NameJa,
+				IconID:       fromA.IconID,
+				EquipLevel:   fromA.Level,
+				CategoryName: actionDiffCategoryLabel(lang, fromA),
+				Changes: []ItemFieldChange{{
+					Field:  "action",
+					Label:  i18n.T(lang, "backup.action_removed"),
+					Before: nonEmptyOr(actionDiffCategoryLabel(lang, fromA), "-"),
+					After:  i18n.T(lang, "diff.change_removed"),
+				}},
+			})
+		}
+	}
+	return entries
+}
+
+func diffSingleAction(lang i18n.Lang, before, after compactActionRecord) []ItemFieldChange {
+	var changes []ItemFieldChange
+	noneStr := i18n.T(lang, "common.none")
+	if before.NameCn != after.NameCn {
+		changes = append(changes, ItemFieldChange{Field: "nameCn", Label: i18n.T(lang, "backup.action_field_name"), Before: before.NameCn, After: after.NameCn})
+	}
+	if before.Level != after.Level {
+		changes = append(changes, ItemFieldChange{
+			Field:  "level",
+			Label:  i18n.T(lang, "backup.action_field_level"),
+			Before: fmt.Sprintf("Lv.%d", before.Level),
+			After:  fmt.Sprintf("Lv.%d", after.Level),
+		})
+	}
+	if before.CastTime100ms != after.CastTime100ms {
+		changes = append(changes, ItemFieldChange{
+			Field:  "castTime",
+			Label:  i18n.T(lang, "backup.action_field_cast"),
+			Before: formatActionDuration100ms(lang, before.CastTime100ms, true),
+			After:  formatActionDuration100ms(lang, after.CastTime100ms, true),
+		})
+	}
+	if before.RecastTime100ms != after.RecastTime100ms {
+		changes = append(changes, ItemFieldChange{
+			Field:  "recastTime",
+			Label:  i18n.T(lang, "backup.action_field_recast"),
+			Before: formatActionDuration100ms(lang, before.RecastTime100ms, false),
+			After:  formatActionDuration100ms(lang, after.RecastTime100ms, false),
+		})
+	}
+	if before.MaxCharges != after.MaxCharges {
+		changes = append(changes, ItemFieldChange{
+			Field:  "charges",
+			Label:  i18n.T(lang, "backup.action_field_charges"),
+			Before: strconv.Itoa(before.MaxCharges),
+			After:  strconv.Itoa(after.MaxCharges),
+		})
+	}
+	if before.CostLabel != after.CostLabel {
+		changes = append(changes, ItemFieldChange{
+			Field:  "cost",
+			Label:  i18n.T(lang, "backup.action_field_cost"),
+			Before: nonEmptyOr(before.CostLabel, noneStr),
+			After:  nonEmptyOr(after.CostLabel, noneStr),
+		})
+	}
+	if before.EffectiveRange != after.EffectiveRange {
+		changes = append(changes, ItemFieldChange{
+			Field:  "range",
+			Label:  i18n.T(lang, "backup.action_field_range"),
+			Before: formatActionRangeDiff(lang, before.EffectiveRange),
+			After:  formatActionRangeDiff(lang, after.EffectiveRange),
+		})
+	}
+	if before.EffectRange != after.EffectRange || before.XAxisModifier != after.XAxisModifier || before.CastType != after.CastType {
+		changes = append(changes, ItemFieldChange{
+			Field:  "effectRange",
+			Label:  i18n.T(lang, "backup.action_field_radius"),
+			Before: formatActionRadiusDiff(lang, before.EffectRange, before.CastType, before.XAxisModifier),
+			After:  formatActionRadiusDiff(lang, after.EffectRange, after.CastType, after.XAxisModifier),
+		})
+	}
+	if before.Description != after.Description {
+		changes = append(changes, ItemFieldChange{
+			Field:  "description",
+			Label:  i18n.T(lang, "backup.action_field_desc"),
+			Before: nonEmptyOr(before.Description, noneStr),
+			After:  nonEmptyOr(after.Description, noneStr),
+		})
+	}
+	return changes
+}
+
 func bgmCategoryLabel(lang i18n.Lang, b compactBGMRecord) string {
 	if b.ExpansionName != "" {
 		return i18n.Tf(lang, "backup.bgm_cat_exp", "exp", b.ExpansionName)
@@ -3575,6 +3814,31 @@ func buildPayloadFromStore(
 		}
 	}
 
+	actions := make([]compactActionRecord, 0, len(store.Actions))
+	for _, a := range store.Actions {
+		actions = append(actions, compactActionRecord{
+			ID:              a.ID,
+			NameCn:          a.NameCn,
+			NameEn:          a.NameEn,
+			NameJa:          a.NameJa,
+			IconID:          a.IconID,
+			ClassJobName:    a.ClassJobName,
+			CategoryName:    a.CategoryName,
+			Level:           a.Level,
+			IsPvP:           a.IsPvP,
+			IsRoleAction:    a.IsRoleAction,
+			CastTime100ms:   a.CastTime100ms,
+			RecastTime100ms: a.RecastTime100ms,
+			MaxCharges:      a.MaxCharges,
+			EffectiveRange:  a.EffectiveRange,
+			EffectRange:     a.EffectRange,
+			CastType:        a.CastType,
+			XAxisModifier:   a.XAxisModifier,
+			CostLabel:       a.CostLabel,
+			Description:     a.Description,
+		})
+	}
+
 	return &snapshotPayload{
 		Meta:             meta,
 		RecipeCount:      len(store.Recipes),
@@ -3586,6 +3850,7 @@ func buildPayloadFromStore(
 		Mounts:           mounts,
 		Companions:       companions,
 		TripleTriadCards: ttCards,
+		Actions:          actions,
 		BGMs:             bgms,
 		Icons:            icons,
 	}

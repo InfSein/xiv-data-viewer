@@ -3413,6 +3413,10 @@ func (s *Service) resolveTextJumpTarget(sheetLower string, rowID int) (string, i
 		if _, ok := s.store.TripleTriadCardByID[rowID]; ok {
 			return "tripletriad", rowID
 		}
+	case "action", "actiontransient", "craftaction":
+		if _, ok := s.store.ActionByID[rowID]; ok {
+			return "action", rowID
+		}
 	case "bgm":
 		if _, ok := s.store.BGMByID[rowID]; ok {
 			return "bgm", rowID

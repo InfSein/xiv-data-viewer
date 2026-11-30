@@ -94,6 +94,17 @@ func (a *App) latestTripleTriadCount() int {
 	return len(a.latestAdd.TripleTriadCards)
 }
 
+func (a *App) latestActionCount() int {
+	if a.latestAdd == nil {
+		return 0
+	}
+	return len(a.latestAdd.Actions)
+}
+
+func (a *App) isNewAction(id int) bool {
+	return a.service != nil && a.service.IsNewAction(id)
+}
+
 func (a *App) latestMusicCount() int {
 	if a.latestAdd == nil {
 		return 0

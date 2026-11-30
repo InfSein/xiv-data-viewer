@@ -519,7 +519,7 @@ func TestIconsVersionDiffSeparatePartitionAndVisualCards(t *testing.T) {
 		case app.t("diff.entity_bgm"):
 			diffBGMChip = info.Bounds
 			foundDiffBGMChip = true
-		case app.t("diff.entity_tripletriad"):
+		case app.t("diff.entity_action"):
 			diffAchChip = info.Bounds
 			foundDiffAchChip = true
 		}
