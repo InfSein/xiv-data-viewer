@@ -846,7 +846,10 @@ func (a *App) renderSettingsView(c *ui.Context) {
 						},
 					)
 
-					// 4. 运行状态与本地目录
+					// 4. AI 服务配置
+					a.renderAISettingsSection(c)
+
+					// 5. 运行状态与本地目录
 					cnState := a.t("settings.state_unconfigured")
 					if a.status != nil && a.status.HasCN {
 						cnState = a.tf("settings.state_loaded", "version", a.status.CNVersion)

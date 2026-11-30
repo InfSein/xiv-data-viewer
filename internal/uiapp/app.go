@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/InfSein/xiv-explorer/internal/ai"
 	"github.com/InfSein/xiv-explorer/internal/backup"
 	"github.com/InfSein/xiv-explorer/internal/changelog"
 	"github.com/InfSein/xiv-explorer/internal/config"
@@ -67,6 +68,8 @@ const (
 	tabDiff
 	tabTextSearch
 	tabPlaylists
+	tabTranslator
+	tabAssistant
 	tabChangelog
 	tabSettings
 )
@@ -627,6 +630,58 @@ type App struct {
 	updateDownTotal     int64
 	updateErrorMsg      string
 	relaunchRequested   bool
+
+	// AI 服务配置草稿与异步检测状态
+	draftAIBaseURL     string
+	draftAIAPIKey      string
+	draftAIModel       string
+	aiKeyVisible       bool
+	aiFetchedModels    []string
+	aiModelFilter      string
+	aiModelPopoverOpen bool
+	aiModelsBusy       bool
+	aiModelsSeq        uint64
+	aiModelsCancel     context.CancelFunc
+	aiTestBusy         bool
+	aiTestSeq          uint64
+	aiTestCancel       context.CancelFunc
+	aiConfigNotice     string
+	aiConfigError      string
+	aiClientFactory    func(ai.Config) *ai.Client
+
+	// 「工具 / 术语翻译」状态
+	transSrcLang         string
+	transDstLang         string
+	transSourceText      string
+	transResultText      string
+	transTerms           []translatorTermItem
+	transTermFilter      string
+	transMatchedOnce     bool
+	transUsedFullIndex   bool
+	transMissingTargetDB bool
+	transMatchMs         float64
+	transMatchBusy       bool
+	transMatchSeq        uint64
+	transMatchCancel     context.CancelFunc
+	transBusy            bool
+	transSeq             uint64
+	transCancel          context.CancelFunc
+	transStartedAt       time.Time
+	transError           string
+	transCopiedUntil     time.Time
+	transGlossaryScroll  ui.ScrollState
+	transResultScroll    ui.ScrollState
+
+	// 「工具 / 智能助手」状态
+	assistMessages     []assistantMessageItem
+	assistDraft        string
+	assistBusy         bool
+	assistSeq          uint64
+	assistCancel       context.CancelFunc
+	assistScroll       ui.ScrollState
+	assistScrollBottom bool
+	assistCopiedIdx    int
+	assistCopiedUntil  time.Time
 }
 
 type appUpdateState uint8
@@ -664,6 +719,12 @@ func NewApp(appVersion, dataDir string, schemasFS fs.FS) *App {
 		setupMode:       inferSetupMode(cfg.CNPath, cfg.GlobalPath, initLang),
 		draftCNPath:     cfg.CNPath,
 		draftGlobalPath: cfg.GlobalPath,
+		draftAIBaseURL:  cfg.AI.BaseURL,
+		draftAIAPIKey:   cfg.AI.APIKey,
+		draftAIModel:    cfg.AI.Model,
+		transSrcLang:    "ja",
+		transDstLang:    "zh",
+		assistCopiedIdx: -1,
 		pathDiagCache:   make(map[string]cachedPathDiag),
 		bitmaps:         NewBitmapCache(600),
 		modelViewer:     newModelViewerState(cfg.CharacterPreset),
@@ -1238,6 +1299,7 @@ func (a *App) Close() {
 		a.updateCancel()
 		a.updateCancel = nil
 	}
+	a.cancelAllAITasks()
 	a.flushConfigSave()
 	a.flushRecordsSave()
 	if a.musicPlayer != nil {
@@ -1296,6 +1358,12 @@ func (a *App) switchTabSideEffects(next activeTab) {
 		a.draftGlobalPath = a.cfg.GlobalPath
 		a.draftError = ""
 		a.draftNotice = ""
+		a.draftAIBaseURL = a.cfg.AI.BaseURL
+		a.draftAIAPIKey = a.cfg.AI.APIKey
+		a.draftAIModel = a.cfg.AI.Model
+		a.aiConfigError = ""
+		a.aiConfigNotice = ""
+		a.aiModelPopoverOpen = false
 	case tabRecent:
 		a.ensureRecentSelection()
 	case tabFavorites:
@@ -1306,6 +1374,10 @@ func (a *App) switchTabSideEffects(next activeTab) {
 		}
 	case tabTextSearch:
 		a.ensureTextSearchReady()
+	case tabTranslator:
+		if a.service != nil && !a.service.HasAllCoreTextSearchIndices() && !a.textSearchIdxBusy {
+			a.ensureTextSearchReady()
+		}
 	case tabPlaylists:
 		a.ensurePlaylistSelection()
 	}
@@ -1349,7 +1421,8 @@ func (a *App) View(c *ui.Context) {
 		snapActive := a.diffBusy || a.snapCatalogBusy || a.snapDownID != ""
 		iconLoadingActive := a.iconIndexLoading && (a.tab == tabIcons || a.iconExportOpen)
 		textLoadingActive := (a.textSearchIdxBusy || a.textSearchBusy) && a.tab == tabTextSearch
-		if musicPlaying || exportRunning || textLoadingActive || snapActive || iconLoadingActive {
+		aiActive := a.aiModelsBusy || a.aiTestBusy || a.transMatchBusy || a.transBusy || a.assistBusy
+		if musicPlaying || exportRunning || textLoadingActive || snapActive || iconLoadingActive || aiActive {
 			c.After(120 * time.Millisecond)
 		} else {
 			c.After(time.Second)

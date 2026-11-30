@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-11-30
+
+### Added
+- **AI Service Settings**: Added AI configuration in Settings supporting OpenAI-compatible API Base URL, API Key, and Model (fetch and filter available models from your provider or enter a model ID manually), with one-click connection testing.
+- **Terminology Translator**: Added "Terminology Translator" under Tools for Chinese, Japanese, and English translation (defaulting to Japanese → Chinese). Match and review official in-game terms extracted from your local client data (all checked by default, with per-term toggling) before translating with AI while preserving Markdown and BBCode formatting.
+- **AI Assistant**: Added "AI Assistant" under Tools to answer complex questions grounded directly in your local game data (such as filtering high-item-level foods by stat bonuses, tracing related achievements, or finding PvP actions with specific status effects), with expandable query traces.
+
 ## [2.9.0] - 2026-11-30
 
 ### Added

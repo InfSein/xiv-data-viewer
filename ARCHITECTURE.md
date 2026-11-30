@@ -9,7 +9,7 @@
 | `mygo.json` | MyGo 应用构建清单，定义软件名称、标识符、版本号、应用图标 (`resources/icon.png`) 及 Windows 安装包配置。 |
 | `package.json` | 零依赖 npm 快捷脚本入口，提供跨平台一键本地调试 (`npm run dev`)、Windows 构建 (`npm run build`)、静态检查与自动化测试 (`npm test`)。 |
 | `resources/icon.png` / `resources/embed.go` | 1024×1024 透明背景应用图标与 `//go:embed` 资源包；构建时由 MyGo 自动生成 Windows `.exe` 内嵌图标及 NSIS 安装包图标，同时供运行时窗口、任务栏与界面品牌徽标复用。 |
-| `internal/config/config.go` | 管理应用持久化配置（`config.json`），支持界面语言（`language`）、主题、3D 角色试穿预设（`character_preset`）与国服/国际服路径只读校验及版本号读取。 |
+| `internal/config/config.go` | 管理应用持久化配置（`config.json`），支持界面语言（`language`）、主题、3D 角色试穿预设（`character_preset`）、AI 服务配置（`ai`）与国服/国际服路径只读校验及版本号读取。 |
 | `internal/config/records.go` / `playlists.go` | 管理持久化最近浏览记录（物品/任务/理符/副本/坐骑/宠物/幻卡/音乐，上限 500 条）、收藏名单（物品/任务/理符/成就/副本/坐骑/宠物/幻卡/音乐，区分 `bgm` 与 `orchestrion`）、自定义音乐播放列表（上限 5 个、支持列表与曲目排序及播放模式记忆）及各页面上次浏览状态 (`LastVisited`)，序列化存储于应用数据目录 `history.json`。 |
 | `internal/i18n/` | 内嵌中文/日语/英语 JSON 词条表与 `{key}` 占位符格式化，提供跨平台非阻塞系统语言自动探测、MyGo BCP 47 映射及副语言展示规则。 |
 | `internal/changelog/` | Keep a Changelog 格式 Markdown 结构化解析器，提取版本号、发布日期、中/英/日语义分类、加粗标题/正文、二级子条目及行内代码与链接。 |
@@ -45,6 +45,8 @@
 | `internal/model3d/` | 纯 Go 3D 场景与角色试穿装配引擎（`types.go`、`loader.go`、`assembly.go`、`chara_dat.go`）：负责装备/武器/家具/庭具/坐骑/宠物网格与贴图加载、有界贴图缓存、种族模型回退与 `.pbd` 骨骼变形、`.eqp` 装备遮挡裁剪、面部特征 `atr_fv_*` 过滤、1/2 通道染色应用、角色外观（种族/部族/性别/脸型/发型/挑染/尾耳/肤发瞳色）试穿拼装及游戏原生外观预设文件（`FFXIV_CHARA_*.dat`）只读导入解析。 |
 | `internal/render3d/` | 纯 Go 零 cgo 双后端 PBR 3D 离屏渲染引擎（`camera.go`、`pbr_shader.hlsl`、`d3d11_windows.go`、`d3d11_other.go`、`software.go`）：Windows 默认经 Direct3D 11（8x MSAA + 16x 各向异性过滤 + 完整 GPU Mipmap + 显存网格/贴图缓存）硬件加速，其余平台或无硬件环境自动回退多核并行 CPU 软光栅，实现 7.0 PBR (`character.shpk`) 与旧版 Specular-Glossiness (`characterlegacy.shpk`) 分流、相机联动三点柔光箱布光、Karis Split-Sum EnvBRDF 与 Khronos PBR Neutral 色调映射。 |
 | `internal/gamedata/text_search.go` | 面向全量 EXD 文本的纯内存高性能检索引擎：采用无指针连续字节 Arena、独立 SoA 64 位字符位图、BMP 直寻址高频裁剪倒排索引、多核并行匹配与 64 位整数打包排序及翻页缓存，支持顺序模糊检索（如 `AD` 匹配 `ABCD`）与英文双引号连贯精确检索（如 `"AB"`）、范围/数据表筛选及实体详情反查。 |
+| `internal/gamedata/ai_query.go` | 面向 AI 功能的只读数据支撑层：基于原文 2-gram 反向预筛与子串覆盖去噪实现中/日/英跨表官方术语表匹配，并提供食品/装备属性词条筛选、PvE/PvP 技能说明效果筛选以及 7,900+ 张任意原始 EXD 表 Schema 列出与只读查询能力。 |
+| `internal/ai/` | 纯 Go 零外部依赖 AI 能力引擎（`client.go`、`translator.go`、`tools.go`、`assistant.go`）：实现 OpenAI 兼容协议客户端（地址规范化、模型拉取、连通性测试、SSE 流式输出与 Function Calling）、保格式（Markdown/BBCode）官方术语翻译器以及内置 11 项全权只读游戏数据工具的多轮智能助手 Agent。 |
 | `internal/gamedata/loader.go` | 并发加载全量核心游戏表与 Schema 对齐扩展表并构建内存正反向索引，支持从本地只读客户端与历史 `.xivsnap` 快照复用同一套解析引擎，支持按目标语言 (`zh`/`ja`/`en`) 动态切换主语言数据源，兼容**仅国服**、**仅国际服**与**双服联查**三种运行模式。 |
 | `internal/gamedata/service.go` | 核心查询业务层：跨模块名称包含检索与多模块均衡排序 (`SearchGlobal`)、分页定位、中/日/英三语联合搜索与筛选、装备/HQ/自动攻击/药效计算、递归配方树、3D→2D 地图坐标换算、任务/理符、成就、副本、坐骑、宠物、九宫幻卡与音乐试听查询。 |
 | `internal/snapshot/` | 分块固实 zstd `.xivsnap` 原始数据快照归档读写器（内嵌全量 EXD 表、配套 `EXDSchema`、BGM 音频指纹、图标指纹与变动旧图标缩略图）、维护者本地去重图标缓存、只读客户端快照打包器及直连 GitHub（走系统代理）的目录拉取与 SHA256 校验下载客户端。 |
@@ -80,6 +82,9 @@
 | `internal/uiapp/view_favorites.go` | 「收藏」工作台：顶部提供物品、任务、理符、成就、副本、坐骑、宠物、幻卡与音乐九个切换标签页，并分别展示与对应原页面一致的双栏详情/试听或全宽表格界面。 |
 | `internal/uiapp/view_diff.go` / `view_diff_icons.go` / `view_diff_text.go` / `view_diff_export.go` / `latest_badge.go` | 悬浮面板版本快照对比视图（人类可读游戏版本号下拉选择、带全部/已下载/未下载分栏与纯图标操作的 GitHub 快照管理弹窗、异步快照解析加载状态、成就完整对比表格、独立「图标」平铺与缺失数据提示分区、独立「文本」双列对照与多段差异高亮对比分区、统一差异与资源批量导出弹窗、详情一键直跳及全局各模块最新版本新增标记与筛选组件）。 |
 | `internal/uiapp/view_text_search.go` | 「工具 / 文本检索」全量文本检索工作台（支持启动后后台静默预建索引与加载期进度提示、顺序模糊与英文双引号连贯精确模式实时指示、命中字符高亮、表格多语言对照列、长文本摘录展开、范围/表分布筛选、分页及关联实体详情直跳）。 |
+| `internal/uiapp/view_ai_settings.go` | 设置页「AI 服务配置」分段组件：支持 OpenAI 兼容 API 地址、可切换明密文的 API Key、支持拉取列表筛选点选或手动输入的模型字段以及连通性测试与持久化保存。 |
+| `internal/uiapp/view_translator.go` | 「工具 / 术语翻译」工作台：支持中/日/英互译（默认日→中），先匹配并展示可逐条勾选与跳转核验的官方游戏术语表，再保留 Markdown/BBCode 原格式流式翻译。 |
+| `internal/uiapp/view_assistant.go` / `markdown.go` | 「工具 / 智能助手」多轮对话工作台与原生 Markdown 渲染器：支持空态示例快捷提问、可折叠实时数据工具调用轨迹、Markdown 表格/列表/代码块流式渲染与一键复制。 |
 | `internal/uiapp/view_modals.go` | Godwit 对话框规范地图贴图预览弹窗（带坐标大头针）、全量 CSV 导出弹窗（原生目录/保存对话框 + 细进度条 + 取消控制）及 GitHub Release 检查更新弹窗。 |
 | `.github/workflows/ci.yml` | PR 与非主分支推送自动检查：`mygo.json` 校验、`gofmt`、`go vet`、`mygo vet`、单元测试（含无头 UI 测试）及 Windows `amd64/arm64` 构建验证。 |
 | `.github/workflows/release.yml` | `master` 分支更新或推送 `v*` 标签时自动验证并构建 Windows `amd64/arm64` NSIS 安装包与便携 ZIP，生成 `SHA256SUMS.txt` 并创建/更新 GitHub Release。 |

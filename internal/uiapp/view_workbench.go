@@ -1058,6 +1058,10 @@ func (a *App) renderShellBody(c *ui.Context) {
 				a.renderTextSearchView(c)
 			case tabPlaylists:
 				a.renderPlaylistsView(c)
+			case tabTranslator:
+				a.renderTranslatorView(c)
+			case tabAssistant:
+				a.renderAssistantView(c)
 			case tabChangelog:
 				a.renderChangelogView(c)
 			case tabSettings:
@@ -1180,6 +1184,12 @@ func (a *App) renderSidebar(c *ui.Context) {
 				playlistPlayingDot := a.musicPlayer != nil && a.isPlaylistSessionActive(a.musicPlayer.Snapshot()) && a.musicPlayer.Snapshot().Playing
 				if kitSidebarItem(c, "nav-playlists", icoPlaylist, icoPlaylistFill, a.t("nav.playlists"), playlistCnt, a.tab == tabPlaylists, playlistPlayingDot) {
 					a.navigateTab(tabPlaylists)
+				}
+				if kitSidebarItem(c, "nav-translator", icoTranslate, icoTranslateFill, a.t("nav.translator"), "", a.tab == tabTranslator, a.transBusy) {
+					a.navigateTab(tabTranslator)
+				}
+				if kitSidebarItem(c, "nav-assistant", icoAssistant, icoAssistantFill, a.t("nav.assistant"), "", a.tab == tabAssistant, a.assistBusy) {
+					a.navigateTab(tabAssistant)
 				}
 			})
 		})

@@ -31,6 +31,13 @@ type CharacterPresetConfig struct {
 	FacialFeatureColorIdx int   `json:"facialFeatureColorIdx,omitempty"`
 }
 
+// AIConfig 持久化用户配置的 OpenAI 兼容大语言模型接口参数。
+type AIConfig struct {
+	BaseURL string `json:"baseUrl,omitempty"`
+	APIKey  string `json:"apiKey,omitempty"`
+	Model   string `json:"model,omitempty"`
+}
+
 // AppConfig 存储客户端持久化用户配置（保存在应用数据目录的 config.json）。
 type AppConfig struct {
 	CNPath              string                 `json:"cnPath"`
@@ -41,6 +48,7 @@ type AppConfig struct {
 	Theme               string                 `json:"theme,omitempty"`    // "system" | "light" | "dark"，空值默认跟随系统
 	Language            string                 `json:"language,omitempty"` // "zh" | "ja" | "en"，空值表示自动跟随系统语言
 	CharacterPreset     *CharacterPresetConfig `json:"characterPreset,omitempty"`
+	AI                  AIConfig               `json:"ai,omitempty"`
 }
 
 // ClientInfo 表示经过只读校验后的单个服务器客户端目录信息。
@@ -97,6 +105,9 @@ func normalizeConfigFields(cfg *AppConfig) {
 	cfg.ExportOutputDir = strings.TrimSpace(cfg.ExportOutputDir)
 	cfg.IconExportOutputDir = strings.TrimSpace(cfg.IconExportOutputDir)
 	cfg.DiffExportOutputDir = strings.TrimSpace(cfg.DiffExportOutputDir)
+	cfg.AI.BaseURL = strings.TrimSpace(cfg.AI.BaseURL)
+	cfg.AI.APIKey = strings.TrimSpace(cfg.AI.APIKey)
+	cfg.AI.Model = strings.TrimSpace(cfg.AI.Model)
 	if lang, ok := i18n.ParseLang(cfg.Language); ok {
 		cfg.Language = string(lang)
 	} else {

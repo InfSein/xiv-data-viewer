@@ -1214,6 +1214,7 @@ type kitInputOpts struct {
 	tintBg      bool
 	flat        bool
 	disabled    bool
+	password    bool
 	leading     *ui.SVG
 	shortcut    string
 	clearable   bool
@@ -1279,6 +1280,9 @@ func kitInputWithContainer(c *ui.Context, key any, val *string, o kitInputOpts) 
 		field = ui.TextInputBase(c.Key(key), val).Placeholder(o.placeholder).Label(o.label).
 			Disabled(o.disabled).FocusRing(false).FontSize(fs).TextColor(textCol).
 			Grow(1).Shrink(1).MinWidth(0).AlignSelf(ui.Stretch).Padding(0)
+		if o.password {
+			field.Password()
+		}
 		if o.clearable && *val != "" && !o.disabled {
 			clr := ui.ButtonBase(c.Key(fmt.Sprintf("inp-clr-%v", key))).Label(i18n.T(t.lang, "common.clear")).
 				Size(18, 18).Radius(t.radius.full).Center().Cursor(ui.CursorPointer)
@@ -1297,6 +1301,93 @@ func kitInputWithContainer(c *ui.Context, key any, val *string, o kitInputOpts) 
 		}
 	})
 	return field, box
+}
+
+// kitTextAreaOpts 控制多行文本编辑区样式。
+type kitTextAreaOpts struct {
+	placeholder string
+	label       string
+	disabled    bool
+	readOnly    bool
+	minHeight   float32
+	maxHeight   float32
+	fillHeight  bool
+	onTextKey   func(ui.TextKey) bool
+}
+
+// kitTextArea 绘制带清晰 1px 描边、柔和焦点环与滚动支持的多行文本框。
+func kitTextArea(c *ui.Context, key any, val *string, o kitTextAreaOpts) ui.Element {
+	t := themeOf(c)
+	box := ui.Column(c.Key(fmt.Sprintf("ta-box-%v", key))).FillWidth().Radius(t.radius.lg).
+		Padding(10, 12).FocusRing(false).Clip()
+	if o.fillHeight {
+		box.Grow(1).Shrink(1).FillHeight()
+	}
+	if o.minHeight > 0 {
+		box.MinHeight(o.minHeight)
+	}
+	if o.maxHeight > 0 {
+		box.MaxHeight(o.maxHeight)
+	}
+	if o.disabled || o.readOnly {
+		box.Background(t.card)
+	} else {
+		box.Background(t.background)
+	}
+
+	borderCol := t.input
+	if o.disabled || o.readOnly {
+		borderCol = t.border
+	}
+	ringCol := c.Theme().Focus.Alpha(0)
+	if box.FocusWithin() && !o.disabled && !o.readOnly {
+		borderCol = t.ring
+		ringCol = c.Theme().Focus
+	}
+	anim := ui.Animation{Duration: motionFast, Ease: ui.EaseOut}
+	box.Border(strokeWidth, box.AnimateColor("b", borderCol, anim)).
+		Shadow(0, 0, 0, ringWidth, box.AnimateColor("r", ringCol, anim))
+
+	textCol := t.foreground
+	if o.disabled {
+		textCol = t.idle
+	}
+
+	var area ui.Element
+	box.Children(func() {
+		area = ui.TextAreaBase(c.Key(key), val).Placeholder(o.placeholder).Label(o.label).
+			Disabled(o.disabled).ReadOnly(o.readOnly).FocusRing(false).
+			FontSize(t.text.sm).LineHeight(lineProse).TextColor(textCol).
+			FillWidth().Grow(1).Shrink(1).MinWidth(0).Padding(0)
+		if o.onTextKey != nil {
+			area.OnTextKey(o.onTextKey)
+		}
+	})
+	return area
+}
+
+// kitCheckbox 绘制风格统一的 16×16 复选框。
+func kitCheckbox(c *ui.Context, key any, checked *bool, label string) bool {
+	t := themeOf(c)
+	cb := ui.CheckboxBase(c.Key(key), checked).Label(label).
+		AlignItems(ui.Center).Gap(7).Cursor(ui.CursorPointer)
+	cb.Children(func() {
+		box := ui.Box(c).Size(15, 15).Shrink(0).Radius(t.radius.sm).Center().
+			Transition(colorTransition(motionFast))
+		if *checked {
+			box.Background(t.primary).Border(strokeWidth, t.primary)
+		} else if cb.Hovered() {
+			box.Background(t.background).Border(strokeWidth, t.primary)
+		} else {
+			box.Background(t.background).Border(strokeWidth, t.input)
+		}
+		box.Children(func() {
+			if *checked {
+				ui.Icon(c, icoCheck).Size(11, 11).TextColor(t.primaryText)
+			}
+		})
+	})
+	return cb.Changed()
 }
 
 // kitKbd 绘制紧凑快捷键键帽（字号严格不低于 11px）。
@@ -1665,4 +1756,23 @@ var (
 	icoUser = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg>`))
 
 	icoMaximize = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>`))
+
+	// AI 术语翻译与智能助手相关图标（统一 24×24 网格、1.75 描边）
+	icoTranslate = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h10"/><path d="M9 3.5V6"/><path d="M12.2 6c-.8 3.6-3.1 6.7-7.2 8.7"/><path d="M6.4 8.2c1.5 2.5 3.7 4.6 6.6 6.1"/><path d="M13 20.5l4-9.5 4 9.5"/><path d="M14.4 17.4h5.2"/></svg>`))
+
+	icoTranslateFill = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M9 2.75a.75.75 0 0 1 .75.75v1.75H14a.75.75 0 0 1 0 1.5h-1.15a12.3 12.3 0 0 1-2.55 4.86c1.02.7 2.13 1.32 3.3 1.84a.75.75 0 0 1-.6 1.38 14.3 14.3 0 0 1-3.75-2.16A14.5 14.5 0 0 1 5.34 15.4a.75.75 0 1 1-.68-1.34 13 13 0 0 0 3.5-2.36 12.6 12.6 0 0 1-2.35-3.11.75.75 0 0 1 1.3-.74 11 11 0 0 0 2.08 2.78 10.6 10.6 0 0 0 2.08-3.88H4a.75.75 0 0 1 0-1.5h4.25V3.5A.75.75 0 0 1 9 2.75Zm8.69 7.96a.75.75 0 0 0-1.38 0l-4 9.5a.75.75 0 1 0 1.38.58l.9-2.14h4.82l.9 2.14a.75.75 0 1 0 1.38-.58l-4-9.5Zm-2.46 6.44L17 12.93l1.77 4.22h-3.54Z"/></svg>`))
+
+	icoAssistant = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.2 14.4 9.6 20.8 12l-6.4 2.4L12 20.8l-2.4-6.4L3.2 12l6.4-2.4L12 3.2Z"/></svg>`))
+
+	icoAssistantFill = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M12.7 2.84a.75.75 0 0 0-1.4 0L9.06 8.83a.75.75 0 0 1-.44.44l-5.78 2.03a.75.75 0 0 0 0 1.4l5.78 2.03c.2.07.37.24.44.44l2.24 5.99a.75.75 0 0 0 1.4 0l2.24-5.99a.75.75 0 0 1 .44-.44l5.78-2.03a.75.75 0 0 0 0-1.4l-5.78-2.03a.75.75 0 0 1-.44-.44L12.7 2.84Z"/></svg>`))
+
+	icoSwap = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 3 21 7 17 11"/><line x1="3" y1="7" x2="21" y2="7"/><polyline points="7 21 3 17 7 13"/><line x1="21" y1="17" x2="3" y2="17"/></svg>`))
+
+	icoEye = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="2.8"/></svg>`))
+
+	icoEyeOff = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18"/><path d="M10.6 5.6A9.7 9.7 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a15.4 15.4 0 0 1-3.1 4.1"/><path d="M6.4 6.5C4.1 8.1 2.5 12 2.5 12s3.5 6.5 9.5 6.5c1.5 0 2.8-.3 4-.9"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>`))
+
+	icoSend = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="6 11 12 5 18 11"/></svg>`))
+
+	icoWrench = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76Z"/></svg>`))
 )
