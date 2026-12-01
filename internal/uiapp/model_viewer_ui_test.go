@@ -132,11 +132,19 @@ func TestModelViewerItemTryOnMountCompanionAndPresetPersistence(t *testing.T) {
 		t.Fatalf("武器不应显示角色试穿切换按钮")
 	}
 
-	// 3. 选中可染色装备：应出现 3D 模型区块、单件/试穿切换与双通道染色
+	// 3. 选中可染色装备：应出现 3D 模型区块、单件/试穿切换与双通道染色，且 3D 模型区块位于详情页最后
 	app.selectItem(1001)
 	tt.Frame()
 	if !tt.HasText(app.t("model3d.section_title")) {
 		t.Fatalf("装备详情页未渲染 3D 模型区块")
+	}
+	modelSecBounds, okModel := tt.Find(app.t("model3d.section_title"))
+	noSrcBounds, okNoSrc := tt.Find(app.t("detail.no_source"))
+	if !okModel || !okNoSrc {
+		t.Fatalf("未找到 3D 模型标题或无来源提示: okModel=%v okNoSrc=%v", okModel, okNoSrc)
+	}
+	if modelSecBounds.Y <= noSrcBounds.Y {
+		t.Fatalf("物品详情页 3D 模型区块应位于详情最后，实际 modelY=%.1f <= noSourceY=%.1f", modelSecBounds.Y, noSrcBounds.Y)
 	}
 	if !tt.HasText(app.t("model3d.mode_item")) || !tt.HasText(app.t("model3d.mode_tryon")) {
 		t.Fatalf("装备 3D 区块缺少单件/角色试穿切换按钮")
@@ -144,6 +152,45 @@ func TestModelViewerItemTryOnMountCompanionAndPresetPersistence(t *testing.T) {
 	if !tt.HasText(app.t("model3d.dye_slot1")) || !tt.HasText(app.t("model3d.dye_slot2")) {
 		t.Fatalf("双通道可染色装备未渲染染色 1/2 选择器")
 	}
+
+	// 3b. 模拟切换语言导致底层 GameReader 在国服/国际服间切换：应标记清理 GPU 纹理缓存并保留当前染料状态
+	cnReader := sqpack.NewGameReader(t.TempDir())
+	defer func() { _ = cnReader.Close() }()
+	glReader := sqpack.NewGameReader(t.TempDir())
+	defer func() { _ = glReader.Close() }()
+	specArmor := app.selectedDetail.ModelSpec
+	app.modelViewer.selectTarget("item:1001", "冒险者外套", specArmor, cnReader, nil, false)
+	app.modelViewer.mu.Lock()
+	app.modelViewer.stain1 = 1
+	app.modelViewer.stain2 = 2
+	app.modelViewer.clearRenderCache = false
+	app.modelViewer.mu.Unlock()
+
+	app.modelViewer.selectTarget("item:1001", "Adventurer's Coat", specArmor, glReader, nil, false)
+	app.modelViewer.mu.Lock()
+	clearedOnSwitch := app.modelViewer.clearRenderCache
+	keptStain1, keptStain2 := app.modelViewer.stain1, app.modelViewer.stain2
+	app.modelViewer.mu.Unlock()
+	if !clearedOnSwitch {
+		t.Fatalf("切换客户端读取器后未标记清空 3D 渲染器贴图缓存")
+	}
+	if keptStain1 != 1 || keptStain2 != 2 {
+		t.Fatalf("同物品切换语言/读取器不应清空已选染料: got (%d,%d), want (1,2)", keptStain1, keptStain2)
+	}
+	// 切回原读取器同样应标记清理缓存
+	app.modelViewer.mu.Lock()
+	app.modelViewer.clearRenderCache = false
+	app.modelViewer.mu.Unlock()
+	app.modelViewer.selectTarget("item:1001", "冒险者外套", specArmor, cnReader, nil, false)
+	app.modelViewer.mu.Lock()
+	clearedOnBack := app.modelViewer.clearRenderCache
+	app.modelViewer.mu.Unlock()
+	if !clearedOnBack {
+		t.Fatalf("切回原客户端读取器后未标记清空 3D 渲染器贴图缓存")
+	}
+	// 还原为测试态 nil reader，避免影响后续无窗口界面测试
+	app.modelViewer.resetReader(nil)
+	tt.Frame()
 
 	// 4. 点击「配置角色」应直接复用放大预览弹窗并自动切入试穿模式，且展示导入 .dat 按钮
 	if err := tt.Click(app.t("model3d.config_character")); err != nil {

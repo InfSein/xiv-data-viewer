@@ -217,6 +217,7 @@ func (a *App) renderCompanionListRow(c *ui.Context, key string, comp gamedata.Co
 			})
 		})
 	})
+	a.attachCompanionContextMenu(c, row, comp)
 	if scrollToID != nil && comp.ID == *scrollToID {
 		row.ScrollIntoView(ui.ScrollIntoViewOptions{Block: ui.ScrollCenter})
 		*scrollToID = 0

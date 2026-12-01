@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+## [3.0.1] - 2026-12-01
+
+### Added
+- **List Item Context Menu**: Added a right-click menu across data lists, resource lists, Global Search, Recent, Favorites, Playlists, and Version Diff to open entries on HuijiWiki, Garland Tools, Teamcraft, Gamer Escape, Universalis, FFXIV Collect, BestCraft, ff14angler, and ffmomola, copy localized names, IDs, or `/isearch` macros, and toggle favorites.
+
+### Changed
+- **Item 3D Model Placement**: Moved the 3D model preview to the bottom of the Item detail page so stats and acquisition sources are easier to read first.
+
+### Fixed
+- **Duty Player Count & Role Breakdown**: Fixed player caps being multiplied by 8× for open-instance field duties (such as Eureka, Bozja, The Occult Crescent, and The Diadem), and fixed standard 4-player, 8-player, and Criterion duties displaying "Any Role" instead of their actual role breakdown.
+- **3D Model Colors After Language Switch**: Fixed 3D model colors becoming scrambled and unrecoverable after switching languages, while preserving active dyes and camera angles across language switches.
+
 ## [3.0.0] - 2026-11-30
 
 ### Added

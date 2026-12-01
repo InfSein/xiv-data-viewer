@@ -44,23 +44,24 @@ type modelViewerState struct {
 	hairsCache map[uint16][]int
 
 	// 场景与渲染帧状态
-	loadSeq    uint64
-	loading    bool
-	loadErr    string
-	scene      *model3d.Scene
-	cam        render3d.OrbitCamera
-	bmp        *ui.Bitmap
-	modalBmp   *ui.Bitmap
-	renderW    int
-	renderH    int
-	modalW     int
-	modalH     int
-	win        *mygo.Window
-	dragging   bool
-	dragBtn    int
-	lastPtrX   float32
-	lastPtrY   float32
-	dragInView bool
+	loadSeq          uint64
+	loading          bool
+	loadErr          string
+	scene            *model3d.Scene
+	clearRenderCache bool
+	cam              render3d.OrbitCamera
+	bmp              *ui.Bitmap
+	modalBmp         *ui.Bitmap
+	renderW          int
+	renderH          int
+	modalW           int
+	modalH           int
+	win              *mygo.Window
+	dragging         bool
+	dragBtn          int
+	lastPtrX         float32
+	lastPtrY         float32
+	dragInView       bool
 }
 
 func newModelViewerState(preset *config.CharacterPresetConfig) *modelViewerState {
@@ -96,29 +97,38 @@ func newModelViewerState(preset *config.CharacterPresetConfig) *modelViewerState
 	}
 }
 
-func (mv *modelViewerState) resetReader(reader *sqpack.GameReader) {
+func (mv *modelViewerState) resetReader(reader *sqpack.GameReader) bool {
 	if mv == nil {
-		return
+		return false
 	}
 	mv.mu.Lock()
-	if mv.reader == reader && mv.loader != nil {
+	if mv.reader == reader && (reader == nil || mv.loader != nil) {
 		mv.mu.Unlock()
-		return
+		return false
 	}
 	mv.reader = reader
 	if reader != nil {
 		mv.loader = model3d.NewLoader(reader)
 	} else {
 		mv.loader = nil
+		mv.activeKey = ""
+		mv.spec = nil
+		mv.bmp = nil
+		mv.modalBmp = nil
 	}
 	mv.facesCache = make(map[uint16][]int)
 	mv.hairsCache = make(map[uint16][]int)
-	mv.activeKey = ""
 	mv.scene = nil
 	mv.loadErr = ""
 	mv.loading = false
+	mv.clearRenderCache = true
 	mv.loadSeq++
+	needFlush := reader == nil && mv.renderLoopOn && mv.renderer != nil
 	mv.mu.Unlock()
+	if needFlush {
+		mv.requestRender()
+	}
+	return true
 }
 
 func (mv *modelViewerState) close() {
@@ -186,8 +196,13 @@ func (mv *modelViewerState) renderOneFrame() {
 	}
 	win := mv.win
 	r := mv.renderer
+	clearCache := mv.clearRenderCache
+	mv.clearRenderCache = false
 	mv.mu.Unlock()
 
+	if clearCache && r != nil {
+		r.ResetCache()
+	}
 	if scene == nil || win == nil {
 		return
 	}
@@ -314,13 +329,14 @@ func (mv *modelViewerState) selectTarget(key, title string, spec *gamedata.Model
 	if mv == nil || spec == nil {
 		return
 	}
-	mv.resetReader(reader)
+	readerChanged := mv.resetReader(reader)
 	mv.ensureRenderLoop(win)
 
 	mv.mu.Lock()
 	themeChanged := mv.studioOverride == 0 && mv.lastDarkTheme != appDark
 	mv.lastDarkTheme = appDark
-	if mv.activeKey == key {
+	sameTarget := mv.activeKey == key
+	if sameTarget && !readerChanged {
 		mv.activeTitle = title
 		if themeChanged && mv.scene != nil {
 			mv.mu.Unlock()
@@ -333,15 +349,17 @@ func (mv *modelViewerState) selectTarget(key, title string, spec *gamedata.Model
 	mv.activeKey = key
 	mv.activeTitle = title
 	mv.spec = spec
-	// 切换至不同物品时重置染料，避免上次染料意外套到新装备上
-	mv.stain1 = 0
-	mv.stain2 = 0
+	if !sameTarget {
+		// 切换至不同物品时重置染料，避免上次染料意外套到新装备上
+		mv.stain1 = 0
+		mv.stain2 = 0
+	}
 	if !spec.CanTryOn {
 		mv.tryOn = false
 	}
 	mv.mu.Unlock()
 
-	mv.reloadScene(true)
+	mv.reloadScene(!sameTarget)
 }
 
 func (mv *modelViewerState) reloadScene(resetCam bool) {

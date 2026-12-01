@@ -460,6 +460,7 @@ func (a *App) renderDiffView(c *ui.Context) {
 									a.renderDiffFieldChanges(c, fmt.Sprintf("%s-%d", entry.EntityType, entry.ID), entry.Changes)
 								})
 							})
+							a.attachDiffEntryContextMenu(c, row, entry)
 						}
 					})
 				})
@@ -579,14 +580,14 @@ func (a *App) renderAchievementDiffTable(c *ui.Context) {
 	}
 
 	ui.Scroll(c.Key("diff-ach-table-scroll")).TrackScroll(&a.diffScroll).Grow(1).Shrink(1).Children(func() {
-		ui.Column(c).FillWidth().Selectable().Children(func() {
+		ui.Column(c).FillWidth().Children(func() {
 			for i, entry := range a.diffRes.Items {
 				if i > 0 {
 					kitSeparator(c, false).Margin(0, 16)
 				}
 				ach := diffEntryToAchievement(entry)
 				row := ui.Row(c.Key(fmt.Sprintf("df-ach-row-%d", ach.ID))).FillWidth().Padding(10, 16).Gap(10).
-					AlignItems(ui.Center).Transition(colorTransition(motionFast))
+					AlignItems(ui.Center).Selectable().Transition(colorTransition(motionFast))
 				if row.Hovered() {
 					row.Background(t.tint(0.85))
 				}
@@ -661,6 +662,7 @@ func (a *App) renderAchievementDiffTable(c *ui.Context) {
 						}
 					})
 				})
+				a.attachDiffEntryContextMenu(c, row, entry)
 			}
 		})
 	})

@@ -276,8 +276,12 @@ type gpuMeshCache struct {
 }
 
 type gpuTexEntry struct {
-	tex uintptr
-	srv uintptr
+	tex    uintptr
+	srv    uintptr
+	path   string
+	width  int
+	height int
+	pixPtr uintptr // 仅当 tex.ID == 0 时用于区分手写测试贴图
 }
 
 // D3D11Renderer 提供纯 Go 零 cgo 的 Direct3D 11 4x MSAA 离屏 PBR 硬件渲染。
@@ -808,12 +812,53 @@ func buildMaterialCB(m *model3d.MaterialData) gpuMaterialCB {
 	return cb
 }
 
+func (r *D3D11Renderer) touchTexOrderLocked(id uint64) {
+	n := len(r.texOrder)
+	if n <= 1 || r.texOrder[n-1] == id {
+		return
+	}
+	for i := 0; i < n-1; i++ {
+		if r.texOrder[i] == id {
+			copy(r.texOrder[i:], r.texOrder[i+1:])
+			r.texOrder[n-1] = id
+			return
+		}
+	}
+}
+
+func (r *D3D11Renderer) removeTexOrderLocked(id uint64) {
+	for i, v := range r.texOrder {
+		if v == id {
+			r.texOrder = append(r.texOrder[:i], r.texOrder[i+1:]...)
+			return
+		}
+	}
+}
+
+func (r *D3D11Renderer) clearTextureCacheLocked() {
+	for id, e := range r.texCache {
+		comFree(&e.srv)
+		comFree(&e.tex)
+		delete(r.texCache, id)
+	}
+	r.texOrder = nil
+}
+
 func (r *D3D11Renderer) getTextureSRV(tex *model3d.TextureData) uintptr {
 	if tex == nil || tex.Width <= 0 || tex.Height <= 0 || len(tex.Pix) < tex.Width*tex.Height*4 {
 		return r.dummyWhiteSRV
 	}
+	pixPtr := uintptr(unsafe.Pointer(&tex.Pix[0]))
 	if e, ok := r.texCache[tex.ID]; ok {
-		return e.srv
+		// 校验贴图元信息防止复用 ID 误命中，命中后刷新 LRU 顺位避免同帧绑定期间被提前释放
+		if e.width == tex.Width && e.height == tex.Height && e.path == tex.Path && (tex.ID != 0 || e.pixPtr == pixPtr) {
+			r.touchTexOrderLocked(tex.ID)
+			return e.srv
+		}
+		comFree(&e.srv)
+		comFree(&e.tex)
+		delete(r.texCache, tex.ID)
+		r.removeTexOrderLocked(tex.ID)
 	}
 
 	// 有界 LRU 释放，防止浏览大量装备后显存无限增长
@@ -862,7 +907,14 @@ func (r *D3D11Renderer) getTextureSRV(tex *model3d.TextureData) uintptr {
 		comCall(r.ctx, ctxGenerateMips, srv)
 	}
 	r.texOrder = append(r.texOrder, tex.ID)
-	r.texCache[tex.ID] = gpuTexEntry{tex: t2d, srv: srv}
+	r.texCache[tex.ID] = gpuTexEntry{
+		tex:    t2d,
+		srv:    srv,
+		path:   tex.Path,
+		width:  tex.Width,
+		height: tex.Height,
+		pixPtr: pixPtr,
+	}
 	return srv
 }
 
@@ -1020,6 +1072,14 @@ func (r *D3D11Renderer) Render(scene *model3d.Scene, cam OrbitCamera, opts Rende
 	return out, nil
 }
 
+// ResetCache 释放已缓存的场景几何与 GPU 贴图资源（如切换客户端或语言数据源后清空旧显存缓存）。
+func (r *D3D11Renderer) ResetCache() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.clearSceneCache()
+	r.clearTextureCacheLocked()
+}
+
 // Backend 返回当前渲染后端名称。
 func (r *D3D11Renderer) Backend() string {
 	return r.backend
@@ -1030,12 +1090,7 @@ func (r *D3D11Renderer) Close() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.clearSceneCache()
-	for id, e := range r.texCache {
-		comFree(&e.srv)
-		comFree(&e.tex)
-		delete(r.texCache, id)
-	}
-	r.texOrder = nil
+	r.clearTextureCacheLocked()
 	comFree(&r.msaaRTV)
 	comFree(&r.msaaColor)
 	comFree(&r.msaaDSV)

@@ -295,14 +295,14 @@ func (a *App) renderAchievementTableRows(
 ) {
 	t := themeOf(c)
 	ui.Scroll(c.Key(keyPrefix + "-table-scroll")).TrackScroll(scroll).Grow(1).Shrink(1).Children(func() {
-		// 允许用户在表格数据区内自由框选与复制文字（不影响奖励道具与收藏按钮点击）
-		ui.Column(c).FillWidth().Selectable().Children(func() {
+		// 每行独立启用文字框选，确保行内文字仍可自由复制且右键准确触发该行的上下文菜单
+		ui.Column(c).FillWidth().Children(func() {
 			for i, ach := range items {
 				if i > 0 {
 					kitSeparator(c, false).Margin(0, 16)
 				}
 				row := ui.Row(c.Key(fmt.Sprintf("%s-row-%d", keyPrefix, ach.ID))).FillWidth().Padding(10, 16).Gap(10).
-					AlignItems(ui.Center).Transition(colorTransition(motionFast))
+					AlignItems(ui.Center).Selectable().Transition(colorTransition(motionFast))
 				if row.Hovered() {
 					row.Background(t.tint(0.85))
 				}
@@ -351,6 +351,7 @@ func (a *App) renderAchievementTableRows(
 						}
 					})
 				})
+				a.attachAchievementContextMenu(c, row, ach, true)
 				if scrollToID != nil && ach.ID == *scrollToID {
 					row.ScrollIntoView(ui.ScrollIntoViewOptions{Block: ui.ScrollCenter})
 					*scrollToID = 0

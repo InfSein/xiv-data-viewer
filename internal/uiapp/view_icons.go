@@ -677,7 +677,7 @@ func (a *App) renderIconGridPane(c *ui.Context) {
 					codeWeight = 600
 				}
 
-				ui.Column(c).Fill().Padding(6, 4).Gap(3).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
+				cell := ui.Column(c).Fill().Padding(6, 4).Gap(3).AlignItems(ui.Center).Justify(ui.Center).Children(func() {
 					box := ui.Box(c).Size(48, 48).Radius(t.radius.md).
 						Background(t.card).Border(hairline, t.border).Center().Clip()
 					if isSel {
@@ -698,6 +698,7 @@ func (a *App) renderIconGridPane(c *ui.Context) {
 						numText(c, a.iconCellMetaTag(ic)).FontSize(t.text.micro).TextColor(t.muted).SingleLine()
 					}
 				})
+				a.attachIconContextMenu(c, cell, ic)
 			}).Fill()
 
 			if grid.Changed() && a.iconGridSelIdx >= 0 && a.iconGridSelIdx < len(items) {

@@ -17,6 +17,7 @@ type RenderOptions struct {
 // Renderer 抽象 3D 场景离屏渲染器（Windows 优先 D3D11 GPU，失败或其他平台回退软件光栅化）。
 type Renderer interface {
 	Render(scene *model3d.Scene, cam OrbitCamera, opts RenderOptions) (*image.RGBA, error)
+	ResetCache()
 	Backend() string
 	Close()
 }

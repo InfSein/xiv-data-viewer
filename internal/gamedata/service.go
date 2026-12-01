@@ -531,6 +531,45 @@ func (s *Service) LocateItemPage(query ItemSearchQuery, itemID int) (ItemSearchR
 	}, true
 }
 
+// GetItemSummary 按物品 ID 快速返回预构建的摘要信息（O(1) 查表）。
+func (s *Service) GetItemSummary(itemID int) (ItemSummary, bool) {
+	if s == nil || s.store == nil || itemID <= 0 {
+		return ItemSummary{}, false
+	}
+	it, ok := s.store.ItemSummaryByID[itemID]
+	return it, ok
+}
+
+// GetItemPrimaryRecipeID 返回物品关联的首个配方 ID（按配方 ID 升序），不可制作时返回 0。
+func (s *Service) GetItemPrimaryRecipeID(itemID int) int {
+	if s == nil || s.store == nil || itemID <= 0 {
+		return 0
+	}
+	rIDs := s.store.RecipesByResultItem[itemID]
+	if len(rIDs) == 0 {
+		return 0
+	}
+	best := rIDs[0]
+	for _, id := range rIDs[1:] {
+		if id < best {
+			best = id
+		}
+	}
+	return best
+}
+
+// IsItemFishable 判断物品是否可通过垂钓或刺鱼获取。
+func (s *Service) IsItemFishable(itemID int) bool {
+	if s == nil || s.store == nil || itemID <= 0 {
+		return false
+	}
+	if len(s.store.FishingSpotsByItem[itemID]) > 0 || len(s.store.SpearfishingByItem[itemID]) > 0 {
+		return true
+	}
+	_, ok := s.store.FishParametersByItem[itemID]
+	return ok
+}
+
 // GetItemDetail 获取单个道具的完整详情。
 func (s *Service) GetItemDetail(itemID int) *ItemDetail {
 	summary, ok := s.store.ItemSummaryByID[itemID]

@@ -9,6 +9,9 @@ import (
 	"github.com/InfSein/xiv-explorer/internal/sqpack"
 )
 
+// globalTexID 为所有 Loader 实例共享的全局单调递增贴图 ID，防止切换客户端或重建 Loader 时与 GPU 贴图缓存发生 ID 冲突。
+var globalTexID atomic.Uint64
+
 // Loader 管理本地客户端 3D 模型、材质、贴图、染色模板与角色元数据的只读加载与有界缓存。
 type Loader struct {
 	reader *sqpack.GameReader
@@ -27,7 +30,6 @@ type Loader struct {
 	texOrder  []string
 	texCache  map[string]*TextureData
 	maxTex    int
-	nextTexID atomic.Uint64
 }
 
 // NewLoader 创建基于给定只读 GameReader 的 3D 模型资源加载器。
@@ -169,6 +171,7 @@ func (l *Loader) loadTexture(path string) *TextureData {
 
 	l.mu.Lock()
 	if tex, ok := l.texCache[key]; ok {
+		l.touchTexOrderLocked(key)
 		l.mu.Unlock()
 		return tex
 	}
@@ -183,7 +186,7 @@ func (l *Loader) loadTexture(path string) *TextureData {
 		return nil
 	}
 	tex := &TextureData{
-		ID:     l.nextTexID.Add(1),
+		ID:     globalTexID.Add(1),
 		Path:   key,
 		Width:  img.Rect.Dx(),
 		Height: img.Rect.Dy(),
@@ -191,17 +194,34 @@ func (l *Loader) loadTexture(path string) *TextureData {
 	}
 
 	l.mu.Lock()
-	if _, exists := l.texCache[key]; !exists {
-		if len(l.texOrder) >= l.maxTex {
-			oldest := l.texOrder[0]
-			l.texOrder = l.texOrder[1:]
-			delete(l.texCache, oldest)
-		}
-		l.texOrder = append(l.texOrder, key)
+	if existing, exists := l.texCache[key]; exists {
+		l.touchTexOrderLocked(key)
+		l.mu.Unlock()
+		return existing
 	}
+	if len(l.texOrder) >= l.maxTex {
+		oldest := l.texOrder[0]
+		l.texOrder = l.texOrder[1:]
+		delete(l.texCache, oldest)
+	}
+	l.texOrder = append(l.texOrder, key)
 	l.texCache[key] = tex
 	l.mu.Unlock()
 	return tex
+}
+
+func (l *Loader) touchTexOrderLocked(key string) {
+	n := len(l.texOrder)
+	if n <= 1 || l.texOrder[n-1] == key {
+		return
+	}
+	for i := 0; i < n-1; i++ {
+		if l.texOrder[i] == key {
+			copy(l.texOrder[i:], l.texOrder[i+1:])
+			l.texOrder[n-1] = key
+			return
+		}
+	}
 }
 
 func (l *Loader) readMDL(path string) (*sqpack.MDLFile, error) {

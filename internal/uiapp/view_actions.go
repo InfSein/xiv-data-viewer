@@ -177,6 +177,7 @@ func (a *App) renderActionListRow(c *ui.Context, key string, act gamedata.JobAct
 			})
 		})
 	})
+	a.attachActionContextMenu(c, row, act)
 	return row.Clicked()
 }
 
@@ -789,6 +790,7 @@ func (a *App) renderActionCard(c *ui.Context, key string, act gamedata.JobAction
 		})
 	})
 
+	a.attachActionContextMenu(c, card, act)
 	if a.scrollActionCardToID == act.ID {
 		card.ScrollIntoView(ui.ScrollIntoViewOptions{Block: ui.ScrollCenter})
 		a.scrollActionCardToID = 0
@@ -868,6 +870,7 @@ func (a *App) renderTraitCard(c *ui.Context, key string, tr gamedata.JobTraitEnt
 		})
 	})
 
+	a.attachTraitContextMenu(c, card, tr)
 	if card.Clicked() {
 		a.selectActionTrait(tr)
 	}

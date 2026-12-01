@@ -368,10 +368,12 @@ func buildDutyData(in dutyLoaderInput) dutyIndices {
 
 		// 编队规模与职能构成
 		cmID := in.cfcPrimary.Int(row, "ContentMemberType")
+		cmMaxPlayers := 0
 		partyCount, membersPerParty, tanks, healers, melees, ranged := 0, 0, 0, 0, 0, 0
-		sepDps, roleIndep, allowAlliance, allowLimited := false, false, false, false
+		sepDps, roleIndep, freePartyZone, allowAlliance, allowLimited := false, false, false, false, false
 		if cmID > 0 && in.contentMemberTypes != nil {
 			if cmRow, ok := in.contentMemberTypes.Rows[cmID]; ok {
+				cmMaxPlayers = in.contentMemberTypes.Int(cmRow, "Unknown3")
 				partyCount = in.contentMemberTypes.Int(cmRow, "PartyCount")
 				membersPerParty = in.contentMemberTypes.Int(cmRow, "MembersPerParty")
 				tanks = in.contentMemberTypes.Int(cmRow, "TanksPerParty")
@@ -380,15 +382,32 @@ func buildDutyData(in dutyLoaderInput) dutyIndices {
 				ranged = in.contentMemberTypes.Int(cmRow, "RangedPerParty")
 				sepDps = in.contentMemberTypes.Bool(cmRow, "SeparatedDpsRoles")
 				roleIndep = in.contentMemberTypes.Bool(cmRow, "RoleIndependent")
+				freePartyZone = in.contentMemberTypes.Bool(cmRow, "Unknown12")
 				allowAlliance = in.contentMemberTypes.Bool(cmRow, "AllowAllianceRegistration")
 				allowLimited = in.contentMemberTypes.Bool(cmRow, "AllowLimitedJobs")
 			}
 		}
-		totalPlayers := partyCount * membersPerParty
+		// 优先使用 ContentMemberType.Unknown3（副本区总人数上限）：
+		// 常规多队副本中 Unknown3 与 PartyCount * MembersPerParty 相等；
+		// 而优雷卡/博兹雅/新月岛/金碟巨豆中心/虚景跳跳乐等自由编组公共区（Unknown12=true）
+		// 允许单人独立占用 1 个小队槽位，因此表中的 PartyCount 等于总人数上限（如 144/72/24），
+		// 不能再与 MembersPerParty(8) 相乘。
+		totalPlayers := cmMaxPlayers
+		if totalPlayers <= 0 {
+			if freePartyZone && partyCount > 0 {
+				totalPlayers = partyCount
+			} else {
+				totalPlayers = partyCount * membersPerParty
+			}
+		}
 		if totalPlayers <= 0 {
 			if qMax := in.cfcPrimary.Int(row, "QueueMaxPlayers"); qMax > 0 {
 				totalPlayers = qMax
 			}
+		}
+		// 兜底识别：若 PartyCount * MembersPerParty 超过副本区总人数上限，同样视为自由编组公共区。
+		if !freePartyZone && totalPlayers > 0 && partyCount > 1 && membersPerParty > 0 && partyCount*membersPerParty > totalPlayers {
+			freePartyZone = true
 		}
 
 		// 区域与地图信息
@@ -659,6 +678,7 @@ func buildDutyData(in dutyLoaderInput) dutyIndices {
 			PartyCount:             partyCount,
 			MembersPerParty:        membersPerParty,
 			TotalPlayers:           totalPlayers,
+			FreePartyZone:          freePartyZone,
 			TanksPerParty:          tanks,
 			HealersPerParty:        healers,
 			MeleesPerParty:         melees,

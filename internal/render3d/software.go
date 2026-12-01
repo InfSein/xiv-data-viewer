@@ -31,6 +31,8 @@ func NewSoftwareRenderer() *SoftwareRenderer {
 
 func (r *SoftwareRenderer) Backend() string { return "software-cpu" }
 
+func (r *SoftwareRenderer) ResetCache() {}
+
 func (r *SoftwareRenderer) Close() {}
 
 type screenVert struct {

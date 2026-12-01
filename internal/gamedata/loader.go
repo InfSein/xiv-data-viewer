@@ -1607,8 +1607,22 @@ func loadGameDataStoreCore(in coreStoreLoadInput) (*Store, error) {
 		Message: i18n.T(appLang, "loading.msg_recipes"),
 	}, true)
 
-	// 若主语言本身为英语或日语，直接复用主表作为对应语言副表，避免重复读取
+	// 若主语言本身为中文、英语或日语，直接复用主表作为对应语言副表，避免重复读取
 	switch primaryLang {
+	case sqpack.LangChineseSimplified:
+		itemsCn = itemsPrimary
+		achievementsCn = achievementsPrimary
+		questsCn = questsPrimary
+		levesCn = levesPrimary
+		orchCn = orchPrimary
+		contentFinderConditionsCn = contentFinderConditions
+		mountsCn = mounts
+		companionsCn = companions
+		ttCardsCn = ttCards
+		actionsCn = actions
+		classJobsCn = classJobsSchema
+		traitsCn = traitsPrimary
+		craftActionsCn = craftActionsPrimary
 	case sqpack.LangEnglish:
 		itemsEn = itemsPrimary
 		achievementsEn = achievementsPrimary

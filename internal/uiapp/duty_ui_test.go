@@ -233,3 +233,90 @@ func TestDutiesSidebarNavigationFavoritesRecentAndDiff(t *testing.T) {
 		t.Fatalf("从版本对比直跳副本详情失败: tab=%v id=%d", app.tab, app.selectedDutyID)
 	}
 }
+
+func TestFormatDutyPartyComposition(t *testing.T) {
+	app := newZHApp(t, t.TempDir())
+	defer app.Close()
+
+	cases := []struct {
+		name     string
+		duty     gamedata.DutyEntry
+		wantMain string
+		wantSub  string
+	}{
+		{
+			name: "优雷卡自由编组公共区",
+			duty: gamedata.DutyEntry{
+				PartyCount:      144,
+				MembersPerParty: 8,
+				TotalPlayers:    144,
+				FreePartyZone:   true,
+				RoleIndependent: true,
+			},
+			wantMain: "最多 144 人（1～8人组队）",
+			wantSub:  "不限职能",
+		},
+		{
+			name: "24人团队任务固定编队",
+			duty: gamedata.DutyEntry{
+				PartyCount:      3,
+				MembersPerParty: 8,
+				TotalPlayers:    24,
+				TanksPerParty:   1,
+				HealersPerParty: 2,
+				MeleesPerParty:  3,
+				RangedPerParty:  2,
+			},
+			wantMain: "3×8 人（共 24 人）",
+			wantSub:  "1防护 / 2治疗 / 5进攻",
+		},
+		{
+			name: "标准4人迷宫含RoleIndependent标记仍显示职能构成",
+			duty: gamedata.DutyEntry{
+				PartyCount:      1,
+				MembersPerParty: 4,
+				TotalPlayers:    4,
+				TanksPerParty:   1,
+				HealersPerParty: 1,
+				MeleesPerParty:  1,
+				RangedPerParty:  1,
+				RoleIndependent: true,
+			},
+			wantMain: "4 人",
+			wantSub:  "1防护 / 1治疗 / 2进攻",
+		},
+		{
+			name: "异闻迷宫区分近远DPS且含RoleIndependent标记",
+			duty: gamedata.DutyEntry{
+				PartyCount:        1,
+				MembersPerParty:   4,
+				TotalPlayers:      4,
+				TanksPerParty:     1,
+				HealersPerParty:   1,
+				MeleesPerParty:    1,
+				RangedPerParty:    1,
+				SeparatedDpsRoles: true,
+				RoleIndependent:   true,
+			},
+			wantMain: "4 人",
+			wantSub:  "1防 / 1治 / 1近 / 1远",
+		},
+		{
+			name: "单人副本无职能说明",
+			duty: gamedata.DutyEntry{
+				PartyCount:      1,
+				MembersPerParty: 1,
+				TotalPlayers:    1,
+			},
+			wantMain: "1 人",
+			wantSub:  "",
+		},
+	}
+
+	for _, tc := range cases {
+		gotMain, gotSub := app.formatDutyPartyComposition(&tc.duty)
+		if gotMain != tc.wantMain || gotSub != tc.wantSub {
+			t.Errorf("[%s] got (%q, %q), want (%q, %q)", tc.name, gotMain, gotSub, tc.wantMain, tc.wantSub)
+		}
+	}
+}

@@ -933,6 +933,9 @@ func (a *App) renderTitleSearch(c *ui.Context) {
 								if btn.Clicked() {
 									a.openGlobalSearchHit(hit)
 								}
+								if recKind := globalHitToRecordKind(hit); recKind != "" {
+									a.attachRecordContextMenu(c, btn, recKind, hit.ID)
+								}
 							}
 						})
 					}
@@ -1507,6 +1510,7 @@ func (a *App) renderItemListRow(c *ui.Context, key string, item gamedata.ItemSum
 			})
 		})
 	})
+	a.attachItemContextMenu(c, row, item)
 	if scrollToID != nil && item.ID == *scrollToID {
 		row.ScrollIntoView(ui.ScrollIntoViewOptions{Block: ui.ScrollCenter})
 		*scrollToID = 0

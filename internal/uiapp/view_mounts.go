@@ -186,6 +186,7 @@ func (a *App) renderMountListRow(c *ui.Context, key string, m gamedata.MountEntr
 			})
 		})
 	})
+	a.attachMountContextMenu(c, row, m)
 	if scrollToID != nil && m.ID == *scrollToID {
 		row.ScrollIntoView(ui.ScrollIntoViewOptions{Block: ui.ScrollCenter})
 		*scrollToID = 0

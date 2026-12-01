@@ -141,10 +141,6 @@ func (a *App) renderItemDetailWithOpts(c *ui.Context, opts itemDetailPaneOpts) {
 
 					a.renderDetailHero(c, item, isHQ, hasAch)
 
-					if item.ModelSpec != nil {
-						a.renderModelPreviewSection(c, opts.keyPrefix+"-m3d", fmt.Sprintf("item:%d", item.ID), item.NameCn, item.ModelSpec)
-					}
-
 					if item.EquipmentStats != nil {
 						a.renderEquipmentStatsSection(c, item.EquipmentStats, isHQ)
 					}
@@ -213,6 +209,10 @@ func (a *App) renderItemDetailWithOpts(c *ui.Context, opts itemDetailPaneOpts) {
 							ui.Text(c, a.t("detail.no_source")).
 								FontSize(t.text.xs).TextColor(t.muted).Grow(1).Shrink(1)
 						})
+					}
+
+					if item.ModelSpec != nil {
+						a.renderModelPreviewSection(c, opts.keyPrefix+"-m3d", fmt.Sprintf("item:%d", item.ID), item.NameCn, item.ModelSpec)
 					}
 				})
 			})

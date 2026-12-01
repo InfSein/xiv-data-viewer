@@ -243,6 +243,49 @@ func TestDutyParserAndSearch(t *testing.T) {
 	}
 }
 
+func TestDutyPlayerCountFreePartyZoneAndAlliance(t *testing.T) {
+	idx := buildDutyData(dutyLoaderInput{
+		appLang: i18n.LangZH,
+		cfcPrimary: makeSchemaSheet(map[int]map[string]any{
+			92:   {"Name": "水晶塔 古代人迷宫", "ContentMemberType": 4, "ContentType": 5},
+			283:  {"Name": "禁地优雷卡 常风之地", "ContentMemberType": 19, "ContentType": 26, "ContentLinkType": 3},
+			735:  {"Name": "南方博兹雅战线", "ContentMemberType": 12, "ContentType": 29, "ContentLinkType": 3},
+			958:  {"Name": "金碟巨豆中心", "ContentMemberType": 32, "ContentType": 19, "ContentLinkType": 3},
+			1018: {"Name": "蜃景幻界新月岛 南征之章", "ContentMemberType": 35, "ContentType": 38, "ContentLinkType": 3},
+		}),
+		contentMemberTypes: makeSchemaSheet(map[int]map[string]any{
+			4:  {"Unknown3": 24, "PartyCount": 3, "MembersPerParty": 8, "TanksPerParty": 1, "HealersPerParty": 2, "MeleesPerParty": 3, "RangedPerParty": 2, "AllowAllianceRegistration": true},
+			12: {"Unknown3": 72, "PartyCount": 72, "MembersPerParty": 8, "RoleIndependent": true, "Unknown12": true},
+			19: {"Unknown3": 144, "PartyCount": 144, "MembersPerParty": 8, "RoleIndependent": true, "Unknown12": true},
+			32: {"Unknown3": 24, "PartyCount": 24, "MembersPerParty": 8, "AllowAllianceRegistration": true, "RoleIndependent": true, "Unknown12": true},
+			35: {"Unknown3": 72, "PartyCount": 72, "MembersPerParty": 8, "AlliancePartyCount": 6, "AllowAllianceRegistration": true, "RoleIndependent": true, "Unknown12": true},
+		}),
+	})
+
+	cases := []struct {
+		id              int
+		wantTotal       int
+		wantMembers     int
+		wantFreePartyZn bool
+	}{
+		{92, 24, 8, false},
+		{283, 144, 8, true},
+		{735, 72, 8, true},
+		{958, 24, 8, true},
+		{1018, 72, 8, true},
+	}
+	for _, tc := range cases {
+		d, ok := idx.dutyByID[tc.id]
+		if !ok {
+			t.Fatalf("未找到副本 #%d", tc.id)
+		}
+		if d.TotalPlayers != tc.wantTotal || d.MembersPerParty != tc.wantMembers || d.FreePartyZone != tc.wantFreePartyZn {
+			t.Errorf("副本 #%d(%s) 人数解析异常: got total=%d per=%d free=%v, want total=%d per=%d free=%v",
+				tc.id, d.NameCn, d.TotalPlayers, d.MembersPerParty, d.FreePartyZone, tc.wantTotal, tc.wantMembers, tc.wantFreePartyZn)
+		}
+	}
+}
+
 func TestRealDutyData(t *testing.T) {
 	cfg := config.LoadAppConfigFromEnv(filepath.Join("..", "..", ".env"))
 	resolved, err := config.ValidateAndResolve(cfg)
@@ -266,5 +309,27 @@ func TestRealDutyData(t *testing.T) {
 	d4 := svc.GetDutyDetail(4)
 	if d4 == nil || d4.NameCn == "" || d4.TimeLimitMin <= 0 || !d4.HasDutySupport {
 		t.Fatalf("真实客户端副本 #4 解析异常: %+v", d4)
+	}
+
+	// 验证自由编组公共区不会将最大小队槽位数与单队人数相乘放大
+	freeZoneExpectations := map[int]int{
+		283:  144, // 禁地优雷卡 常风之地
+		735:  72,  // 南方博兹雅战线
+		958:  24,  // 金碟巨豆中心
+		1018: 72,  // 蜃景幻界新月岛 南征之章
+	}
+	for id, wantTotal := range freeZoneExpectations {
+		if d := svc.GetDutyDetail(id); d != nil {
+			if d.TotalPlayers != wantTotal || d.MembersPerParty != 8 || !d.FreePartyZone {
+				t.Errorf("真实副本 #%d(%s) 人数解析异常: total=%d per=%d free=%v (want total=%d per=8 free=true)",
+					id, d.NameCn, d.TotalPlayers, d.MembersPerParty, d.FreePartyZone, wantTotal)
+			}
+		}
+	}
+	for _, d := range store.Duties {
+		if d.TotalPlayers > 144 {
+			t.Errorf("真实副本 #%d(%s) 人数规模异常偏大: total=%d party=%d per=%d free=%v",
+				d.ID, d.NameCn, d.TotalPlayers, d.PartyCount, d.MembersPerParty, d.FreePartyZone)
+		}
 	}
 }

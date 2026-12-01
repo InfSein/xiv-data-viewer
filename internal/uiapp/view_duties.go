@@ -218,6 +218,7 @@ func (a *App) renderDutyListRow(c *ui.Context, key string, d gamedata.DutyEntry,
 			})
 		})
 	})
+	a.attachDutyContextMenu(c, row, d)
 	if scrollToID != nil && d.ID == *scrollToID {
 		row.ScrollIntoView(ui.ScrollIntoViewOptions{Block: ui.ScrollCenter})
 		*scrollToID = 0
@@ -436,33 +437,44 @@ func (a *App) formatDutyPartyComposition(d *gamedata.DutyEntry) (string, string)
 		return a.t("common.none"), ""
 	}
 	mainStr := a.tf("duties.players_val", "count", formatInt(d.TotalPlayers))
-	if d.PartyCount > 1 && d.MembersPerParty > 0 {
+	if d.FreePartyZone {
+		// 自由编组公共区（如优雷卡、博兹雅、新月岛、金碟巨豆中心、虚景跳跳乐等）：
+		// 展示副本区总人数上限与单队组队上限，而非将最大小队槽位数与单队人数相乘。
+		if d.MembersPerParty > 1 && d.MembersPerParty < d.TotalPlayers {
+			mainStr = a.tf("duties.free_zone_val",
+				"total", formatInt(d.TotalPlayers),
+				"per", formatInt(d.MembersPerParty),
+			)
+		}
+	} else if d.PartyCount > 1 && d.MembersPerParty > 0 && d.PartyCount*d.MembersPerParty == d.TotalPlayers {
 		mainStr = a.tf("duties.alliance_val",
 			"parties", formatInt(d.PartyCount),
 			"per", formatInt(d.MembersPerParty),
 			"total", formatInt(d.TotalPlayers),
 		)
 	}
-	if d.RoleIndependent {
-		return mainStr, a.t("duties.role_independent")
-	}
+	// 优先以实际的防护/治疗/进攻槽位为准：标准 4 人/8 人副本的 RoleIndependent 标记为满编可自由职能，
+	// 匹配时仍有明确职能构成，不能被提前覆盖成“不限职能”。
 	dps := d.MeleesPerParty + d.RangedPerParty
-	if d.TanksPerParty == 0 && d.HealersPerParty == 0 && dps == 0 {
-		return mainStr, ""
-	}
-	if d.SeparatedDpsRoles && (d.MeleesPerParty > 0 || d.RangedPerParty > 0) {
-		return mainStr, a.tf("duties.role_breakdown_sep",
+	if d.TanksPerParty > 0 || d.HealersPerParty > 0 || dps > 0 {
+		if d.SeparatedDpsRoles && (d.MeleesPerParty > 0 || d.RangedPerParty > 0) {
+			return mainStr, a.tf("duties.role_breakdown_sep",
+				"t", fmt.Sprintf("%d", d.TanksPerParty),
+				"h", fmt.Sprintf("%d", d.HealersPerParty),
+				"m", fmt.Sprintf("%d", d.MeleesPerParty),
+				"r", fmt.Sprintf("%d", d.RangedPerParty),
+			)
+		}
+		return mainStr, a.tf("duties.role_breakdown",
 			"t", fmt.Sprintf("%d", d.TanksPerParty),
 			"h", fmt.Sprintf("%d", d.HealersPerParty),
-			"m", fmt.Sprintf("%d", d.MeleesPerParty),
-			"r", fmt.Sprintf("%d", d.RangedPerParty),
+			"d", fmt.Sprintf("%d", dps),
 		)
 	}
-	return mainStr, a.tf("duties.role_breakdown",
-		"t", fmt.Sprintf("%d", d.TanksPerParty),
-		"h", fmt.Sprintf("%d", d.HealersPerParty),
-		"d", fmt.Sprintf("%d", dps),
-	)
+	if d.RoleIndependent || d.TotalPlayers > 1 {
+		return mainStr, a.t("duties.role_independent")
+	}
+	return mainStr, ""
 }
 
 func (a *App) renderDutyRequirementsSection(c *ui.Context, keyPrefix string, d *gamedata.DutyEntry) {

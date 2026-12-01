@@ -212,6 +212,7 @@ func (a *App) renderQuestListRow(c *ui.Context, key string, q gamedata.QuestEntr
 			})
 		})
 	})
+	a.attachQuestContextMenu(c, row, q)
 	if scrollToID != nil && q.ID == *scrollToID {
 		row.ScrollIntoView(ui.ScrollIntoViewOptions{Block: ui.ScrollCenter})
 		*scrollToID = 0

@@ -621,6 +621,7 @@ func (a *App) renderMusicListRow(c *ui.Context, key string, m gamedata.MusicEntr
 		})
 	})
 
+	a.attachMusicContextMenu(c, row, m)
 	if scrollToKey != nil && *scrollToKey != "" && m.Key == *scrollToKey {
 		row.ScrollIntoView(ui.ScrollIntoViewOptions{Block: ui.ScrollCenter})
 		*scrollToKey = ""

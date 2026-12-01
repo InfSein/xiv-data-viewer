@@ -192,6 +192,7 @@ func (a *App) renderLeveListRow(c *ui.Context, key string, lv gamedata.LeveEntry
 			})
 		})
 	})
+	a.attachLeveContextMenu(c, row, lv)
 	if scrollToID != nil && lv.ID == *scrollToID {
 		row.ScrollIntoView(ui.ScrollIntoViewOptions{Block: ui.ScrollCenter})
 		*scrollToID = 0

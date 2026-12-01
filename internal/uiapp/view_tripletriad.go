@@ -229,6 +229,7 @@ func (a *App) renderTripleTriadListRow(c *ui.Context, key string, card gamedata.
 			})
 		})
 	})
+	a.attachTripleTriadContextMenu(c, row, card)
 	if scrollToID != nil && card.ID == *scrollToID {
 		row.ScrollIntoView(ui.ScrollIntoViewOptions{Block: ui.ScrollCenter})
 		*scrollToID = 0

@@ -80,6 +80,97 @@ func TestRenderersBasic(t *testing.T) {
 	}
 }
 
+func makeSolidTexture(id uint64, path string, r, g, b byte) *model3d.TextureData {
+	const w, h = 8, 8
+	pix := make([]byte, w*h*4)
+	for i := 0; i < len(pix); i += 4 {
+		pix[i] = r
+		pix[i+1] = g
+		pix[i+2] = b
+		pix[i+3] = 255
+	}
+	return &model3d.TextureData{
+		ID:     id,
+		Path:   path,
+		Width:  w,
+		Height: h,
+		Pix:    pix,
+	}
+}
+
+func buildTexturedQuadScene(tex *model3d.TextureData) *model3d.Scene {
+	mat := &model3d.MaterialData{
+		Key:            "quad-" + tex.Path,
+		ShaderKind:     model3d.ShaderStandard,
+		TintColor:      [3]float32{1, 1, 1},
+		DiffuseTex:     tex,
+		Opacity:        1.0,
+		DoubleSided:    true,
+		AlphaThreshold: 0.5,
+	}
+	verts := []model3d.Vertex{
+		{Pos: [3]float32{-0.5, 0, 0.5}, Norm: [3]float32{0, 0, 1}, Tan: [4]float32{1, 0, 0, 1}, UV0: [2]float32{0, 1}, Color: [4]float32{1, 1, 1, 1}},
+		{Pos: [3]float32{0.5, 0, 0.5}, Norm: [3]float32{0, 0, 1}, Tan: [4]float32{1, 0, 0, 1}, UV0: [2]float32{1, 1}, Color: [4]float32{1, 1, 1, 1}},
+		{Pos: [3]float32{0.5, 1, 0.5}, Norm: [3]float32{0, 0, 1}, Tan: [4]float32{1, 0, 0, 1}, UV0: [2]float32{1, 0}, Color: [4]float32{1, 1, 1, 1}},
+		{Pos: [3]float32{-0.5, 1, 0.5}, Norm: [3]float32{0, 0, 1}, Tan: [4]float32{1, 0, 0, 1}, UV0: [2]float32{0, 0}, Color: [4]float32{1, 1, 1, 1}},
+	}
+	sc := &model3d.Scene{
+		Meshes: []model3d.DrawMesh{
+			{
+				Vertices:    verts,
+				Indices:     []uint32{0, 1, 2, 0, 2, 3},
+				Material:    mat,
+				DoubleSided: true,
+			},
+		},
+	}
+	sc.ComputeBounds()
+	return sc
+}
+
+func TestRendererTextureCacheResetAndNoCollision(t *testing.T) {
+	r := NewRenderer()
+	defer r.Close()
+
+	// 1. 先渲染红色贴图（ID=1）
+	scRed := buildTexturedQuadScene(makeSolidTexture(1, "chara/a_d.tex", 240, 20, 20))
+	cam := DefaultCamera()
+	cam.FitScene(scRed)
+	cam.Yaw = 0
+	cam.Pitch = 0
+	imgRed, err := r.Render(scRed, cam, RenderOptions{Width: 160, Height: 160, DarkTheme: false})
+	if err != nil {
+		t.Fatalf("渲染红色贴图场景失败: %v", err)
+	}
+	cr := imgRed.RGBAAt(80, 80)
+	if int(cr.R) <= int(cr.G)+40 || int(cr.R) <= int(cr.B)+40 {
+		t.Fatalf("首次红色贴图渲染异常: center=%v", cr)
+	}
+
+	// 2. 模拟切换语言/重建 Loader 后复用同 ID 但不同路径的绿色贴图：缓存元信息校验应避免误命中旧红色贴图
+	scGreen := buildTexturedQuadScene(makeSolidTexture(1, "chara/b_d.tex", 20, 240, 20))
+	imgGreen, err := r.Render(scGreen, cam, RenderOptions{Width: 160, Height: 160, DarkTheme: false})
+	if err != nil {
+		t.Fatalf("渲染绿色贴图场景失败: %v", err)
+	}
+	cg := imgGreen.RGBAAt(80, 80)
+	if int(cg.G) <= int(cg.R)+40 || int(cg.G) <= int(cg.B)+40 {
+		t.Fatalf("同 ID 不同路径贴图发生缓存错乱: center=%v", cg)
+	}
+
+	// 3. 调用 ResetCache 后即使同 ID 同路径也应重新上传新蓝色贴图
+	r.ResetCache()
+	scBlue := buildTexturedQuadScene(makeSolidTexture(1, "chara/b_d.tex", 20, 40, 240))
+	imgBlue, err := r.Render(scBlue, cam, RenderOptions{Width: 160, Height: 160, DarkTheme: false})
+	if err != nil {
+		t.Fatalf("ResetCache 后渲染蓝色贴图场景失败: %v", err)
+	}
+	cb := imgBlue.RGBAAt(80, 80)
+	if int(cb.B) <= int(cb.R)+40 || int(cb.B) <= int(cb.G)+40 {
+		t.Fatalf("ResetCache 后仍命中旧贴图缓存: center=%v", cb)
+	}
+}
+
 func loadEnvGamePathForRenderTest(t *testing.T) string {
 	t.Helper()
 	for _, p := range []string{"../../.env", ".env"} {

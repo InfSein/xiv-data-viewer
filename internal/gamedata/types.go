@@ -1242,6 +1242,7 @@ type DutyEntry struct {
 	PartyCount             int
 	MembersPerParty        int
 	TotalPlayers           int
+	FreePartyZone          bool // 是否为自由编组公共副本区（如优雷卡、博兹雅、新月岛、金碟巨豆中心等，单人可占独立小队槽位）
 	TanksPerParty          int
 	HealersPerParty        int
 	MeleesPerParty         int

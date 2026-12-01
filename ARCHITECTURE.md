@@ -60,6 +60,7 @@
 | `internal/uiapp/fonts.go` | 使用 `//go:embed` 内嵌 Google Sans (`Regular`/`Medium`/`Bold`) 字体文件并在应用初始化时通过 `ui.RegisterFont` 注册为默认西文与数字字体。 |
 | `internal/uiapp/tokens.go` | 参考 Godwit 客户端构建 Tailwind v4 OKLCH 中性浅色/深色主题体系、按界面语言切换的字体回退栈、浮起面板 (`kitPanel`)、卡片、侧栏项、分段滑块、拖拽分隔条及统一矢量图标库。 |
 | `internal/uiapp/icons.go` | 游戏图标与地图贴图的后台异步解码及 MyGo GPU `*ui.Bitmap` 有界缓存。 |
+| `internal/uiapp/context_menu.go` | 统一列表项右键上下文菜单与多站点外部链接生成器（支持物品、任务、理符、成就、副本、坐骑、宠物、九宫幻卡、技能与特性、音乐与图标的名称/多语言/ID/检索宏复制、收藏切换，以及按类型与当前语言自动适配的灰机维基、花环数据库、Teamcraft、Gamer Escape、Universalis、FFXIV Collect、BestCraft、饥饿的猫与鱼糕外链直达）。 |
 | `internal/uiapp/model_viewer.go` | 交互式 3D 模型预览组件与放大弹窗：通过独立后台渲染工作协程与 `ui.Bitmap.Update` 零拷贝刷新，支持拖拽旋转、平移、滚轮/双指缩放、双击复位、影棚明暗切换、双通道染色试色，点击「配置角色」直接复用放大预览弹窗进行角色外观配置与游戏 `.dat` 预设导入，内嵌复用于物品、坐骑与宠物详情页。 |
 | `internal/uiapp/app.go` | 客户端顶层状态机，协调首次启动系统语言探测、语言切换与数据源热重载、`modeSetup` 引导、异步加载 (`modeLoading`)、主题持久化、GitHub Release 启动静默/主动更新流程与主工作台 (`modeReady`)。 |
 | `internal/uiapp/view_setup.go` | 单画布聚焦式首次引导选目录页（含欢迎页三语实时切换、区服模式切换、拖拽路径识别与纠错）、三阶段实时加载进度页及居中「设置」中心（含语言切换、主题、路径配置与导出入口）。 |

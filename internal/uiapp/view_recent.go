@@ -724,6 +724,7 @@ func (a *App) renderRecentListPane(c *ui.Context) {
 								})
 							})
 						})
+						a.attachRecordContextMenu(c, row, e.kind, e.id)
 						rowKey := fmt.Sprintf("%s:%d", e.kind, e.id)
 						if a.scrollRecentListKey != "" && a.scrollRecentListKey == rowKey {
 							row.ScrollIntoView(ui.ScrollIntoViewOptions{Block: ui.ScrollCenter})

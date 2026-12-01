@@ -144,6 +144,12 @@ func TestRealGameDataService(t *testing.T) {
 		if len(cnOnly.ItemSummaries) < 30000 {
 			t.Fatalf("仅国服模式道具数异常: %d", len(cnOnly.ItemSummaries))
 		}
+		if cnItem := cnOnly.ItemSummaryByID[44099]; cnItem.NameCn == "" || cnItem.NameZh != cnItem.NameCn {
+			t.Fatalf("中文主数据模式下 ItemSummary.NameZh 应与 NameCn 一致: %+v", cnItem)
+		}
+		if len(cnOnly.Achievements) > 0 && cnOnly.Achievements[0].NameZh == "" {
+			t.Fatalf("中文主数据模式下 AchievementEntry.NameZh 不应为空: %+v", cnOnly.Achievements[0])
+		}
 		_ = cnOnly.Close()
 	}
 	if resolved.HasGlobal() {

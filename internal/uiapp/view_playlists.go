@@ -1522,4 +1522,7 @@ func (a *App) renderPlaylistTrackRow(c *ui.Context, pl config.MusicPlaylist, idx
 			}
 		})
 	})
+	if entry != nil {
+		a.attachMusicContextMenu(c, row, *entry)
+	}
 }
