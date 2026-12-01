@@ -310,20 +310,16 @@ func (a *App) renderMountHero(c *ui.Context, m *gamedata.MountEntry) {
 				})
 			}
 
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Wrap().Children(func() {
-				if m.Seats > 1 {
-					drawPill(c, a.tf("mounts.badge_multi_seat", "count", formatInt(m.Seats)), pillPositive)
-				}
-				if m.IsAirborne {
-					drawPill(c, a.t("mounts.badge_airborne"), pillAccent)
-				}
-				if m.IsImmobile {
-					drawPill(c, a.t("mounts.badge_immobile"), pillWarning)
-				}
-				if m.HideHeadgear {
-					drawPill(c, a.t("mounts.badge_hide_headgear"), pillOutline)
-				}
-			})
+			if m.IsImmobile || m.HideHeadgear {
+				ui.Row(c).Gap(6).AlignItems(ui.Center).Wrap().Children(func() {
+					if m.IsImmobile {
+						drawPill(c, a.t("mounts.badge_immobile"), pillWarning)
+					}
+					if m.HideHeadgear {
+						drawPill(c, a.t("mounts.badge_hide_headgear"), pillOutline)
+					}
+				})
+			}
 		})
 	})
 }

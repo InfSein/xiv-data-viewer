@@ -110,3 +110,77 @@ func TestRealLocalSqPackIfPresent(t *testing.T) {
 		}
 	}
 }
+
+func TestRealLocalItemUICategoryIcons(t *testing.T) {
+	envPath := filepath.Join("..", "..", ".env")
+	cfg := config.LoadAppConfigFromEnv(envPath)
+	resolved, err := config.ValidateAndResolve(cfg)
+	if err != nil {
+		t.Skipf("本地未配置可用 FF14 客户端，跳过物品类型图标验证: %v", err)
+	}
+
+	gamePath := ""
+	lang := LangChineseSimplified
+	if resolved.HasCN() {
+		gamePath = resolved.CN.GamePath
+	} else if resolved.HasGlobal() {
+		gamePath = resolved.Global.GamePath
+		lang = LangEnglish
+	}
+	if gamePath == "" {
+		t.Skip("未配置可用客户端路径")
+	}
+
+	reader := NewGameReader(gamePath)
+	defer reader.Close()
+
+	cats, err := LoadSheetRows(reader, "ItemUICategory", lang, []int{0, 1})
+	if err != nil {
+		t.Fatalf("读取 ItemUICategory 表失败: %v", err)
+	}
+	if len(cats) < 50 {
+		t.Fatalf("ItemUICategory 行数异常: %d", len(cats))
+	}
+
+	cache := NewTextureCache(64)
+	validCount := 0
+	for id := 1; id <= 120; id++ {
+		row, ok := cats[id]
+		if !ok {
+			continue
+		}
+		name := row.StringAt(0)
+		iconID := row.IntAt(1)
+		if name == "" || iconID <= 0 {
+			continue
+		}
+		img, err := ReadIconImage(reader, cache, iconID, false)
+		if err != nil || img == nil || img.Bounds().Dx() <= 0 {
+			t.Fatalf("解码物品类型 #%d (%s) 图标 %d 失败: img=%v err=%v", id, name, iconID, img, err)
+		}
+		validCount++
+		if validCount <= 10 || name == "布料" || name == "石材" || name == "木材" || name == "金属" {
+			var sumR, sumG, sumB, cnt uint64
+			b := img.Bounds()
+			for y := b.Min.Y; y < b.Max.Y; y++ {
+				for x := b.Min.X; x < b.Max.X; x++ {
+					px := img.RGBAAt(x, y)
+					if px.A > 20 {
+						sumR += uint64(px.R)
+						sumG += uint64(px.G)
+						sumB += uint64(px.B)
+						cnt++
+					}
+				}
+			}
+			var avgR, avgG, avgB uint64
+			if cnt > 0 {
+				avgR, avgG, avgB = sumR/cnt, sumG/cnt, sumB/cnt
+			}
+			t.Logf("cat #%d %q icon=%d size=%dx%d opaque=%d avgRGB=(%d,%d,%d)", id, name, iconID, b.Dx(), b.Dy(), cnt, avgR, avgG, avgB)
+		}
+	}
+	if validCount < 50 {
+		t.Fatalf("有效物品类型图标数量异常: %d", validCount)
+	}
+}

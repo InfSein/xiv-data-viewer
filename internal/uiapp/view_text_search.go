@@ -779,7 +779,7 @@ func (a *App) renderTextSearchRows(c *ui.Context, showCompare, showActions bool)
 					if showCompare {
 						ui.Column(c).Grow(1).Shrink(1).MinWidth(textColCompareMn).Gap(5).Children(func() {
 							if len(hit.Translations) == 0 {
-								ui.Text(c, "–").FontSize(t.text.xs).TextColor(t.idle)
+								ui.Text(c, emptyPlaceholder).FontSize(t.text.xs).TextColor(t.idle)
 								return
 							}
 							for _, tr := range hit.Translations {

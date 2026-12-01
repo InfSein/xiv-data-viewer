@@ -532,15 +532,11 @@ func (a *App) renderAddedAchievementInlineSummary(c *ui.Context, entry backup.Di
 		ui.Text(c, a.tf("achievements.title_format", "title", titleTxt)).FontSize(t.text.xs).FontWeight(500).TextColor(t.warningText).SingleLine()
 	}
 	if ach.RewardItemID > 0 && ach.RewardItemNameCn != "" {
-		btn := ui.ButtonBase(c.Key(fmt.Sprintf("df-ach-rew-%d", ach.ID))).Label(a.tf("common.view_item", "name", ach.RewardItemNameCn)).
-			Padding(2, 6).Radius(t.radius.md).Background(t.card).
-			Cursor(ui.CursorPointer).Transition(colorTransition(motionFast))
-		if btn.Hovered() {
-			btn.Background(t.tint(1.5))
-		}
+		btn := kitLinkSurface(c, ui.ButtonBase(c.Key(fmt.Sprintf("df-ach-rew-%d", ach.ID))).Label(a.tf("common.view_item", "name", ach.RewardItemNameCn)).
+			Padding(2, 6).Radius(t.radius.md))
 		btn.Children(func() {
 			ui.Row(c).Gap(4).AlignItems(ui.Center).Children(func() {
-				a.drawGameIcon(c, ach.RewardItemIconID, false, 16, 3)
+				a.drawGameIcon(c, ach.RewardItemIconID, false, 16, t.radius.xs)
 				ui.Text(c, ach.RewardItemNameCn).FontSize(t.text.micro).FontWeight(500).TextColor(t.infoText).SingleLine()
 			})
 		})
@@ -566,7 +562,7 @@ func (a *App) renderAchievementDiffTable(c *ui.Context) {
 		ui.Text(c, a.t("achievements.col_id")).FontSize(t.text.xs).FontWeight(500).TextColor(t.muted).Width(diffAchColIDW).Shrink(0)
 		ui.Text(c, a.t("achievements.col_name")).FontSize(t.text.xs).FontWeight(500).TextColor(t.muted).Width(diffAchColNameW).Shrink(0)
 		ui.Text(c, a.t("achievements.col_category")).FontSize(t.text.xs).FontWeight(500).TextColor(t.muted).Width(achColCatW).Shrink(0)
-		ui.Text(c, a.t("achievements.col_points")).FontSize(t.text.xs).FontWeight(500).TextColor(t.muted).Width(achColPointsW).Shrink(0).TextAlign(ui.Center)
+		ui.Text(c, a.t("achievements.col_points")).FontSize(t.text.xs).FontWeight(500).TextColor(t.muted).Width(achColPointsW).Shrink(0).TextAlign(ui.End)
 		ui.Text(c, a.t("achievements.col_condition")).FontSize(t.text.xs).FontWeight(500).TextColor(t.muted).Grow(1).Shrink(1).MinWidth(achColCondMin)
 		ui.Text(c, a.t("achievements.col_reward")).FontSize(t.text.xs).FontWeight(500).TextColor(t.muted).Width(achColRewardW).Shrink(0)
 		ui.Box(c).Width(achColFavW).Shrink(0).Center().Children(func() {
@@ -628,13 +624,13 @@ func (a *App) renderAchievementDiffTable(c *ui.Context) {
 
 					// 4. 点数
 					numTextf(c, "%d", ach.Points).FontSize(t.text.xs).FontWeight(600).TextColor(t.foreground).
-						Width(achColPointsW).Shrink(0).TextAlign(ui.Center).SingleLine()
+						Width(achColPointsW).Shrink(0).TextAlign(ui.End).SingleLine()
 
 					// 5. 达成条件（变更条目同时附加字段变更明细）
 					ui.Column(c).Grow(1).Shrink(1).MinWidth(achColCondMin).Gap(5).Children(func() {
 						desc := ach.DescriptionCn
 						if desc == "" {
-							desc = "–"
+							desc = emptyPlaceholder
 						}
 						ui.Text(c, desc).FontSize(t.text.xs).TextColor(t.subdued)
 						if entry.ChangeType == "modified" && len(entry.Changes) > 0 {
@@ -985,7 +981,7 @@ func (a *App) renderSnapshotManagerModal(c *ui.Context) {
 						})
 					case a.snapMgrNotice != "":
 						ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
-							drawStatusDot(c, t.success)
+							ui.Icon(c, icoCheck).Size(iconSm, iconSm).Shrink(0).TextColor(t.successText)
 							ui.Text(c, a.snapMgrNotice).FontSize(t.text.xs).TextColor(t.successText).SingleLine().Grow(1).Shrink(1)
 						})
 					default:
@@ -1022,7 +1018,7 @@ func (a *App) renderSnapshotFooterDownloadStatus(c *ui.Context) {
 	ui.Column(c).FillWidth().Gap(4).Children(func() {
 		ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(8).Children(func() {
 			ui.Row(c).Gap(6).AlignItems(ui.Center).Grow(1).Shrink(1).MinWidth(0).Children(func() {
-				ui.Spinner(c).FontSize(12).TextColor(t.primary)
+				ui.Spinner(c).FontSize(spinnerSizeSm).TextColor(t.primary)
 				ui.Text(c, a.tf("diff.snap_downloading_title", "name", a.snapDownName)).FontSize(t.text.xs).FontWeight(500).TextColor(t.foreground).SingleLine()
 			})
 			numText(c, sizeInfo).FontSize(t.text.micro).TextColor(t.muted).SingleLine().Shrink(0)
@@ -1075,7 +1071,7 @@ func (a *App) renderSnapshotDownloadProgressCard(c *ui.Context) {
 	kitBlock(c, ui.Column(c).FillWidth().Padding(10, 12).Gap(8), toneCard).Children(func() {
 		ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(8).Children(func() {
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Grow(1).Shrink(1).MinWidth(0).Children(func() {
-				ui.Spinner(c).FontSize(14).TextColor(t.primary)
+				ui.Spinner(c).FontSize(spinnerSizeMd).TextColor(t.primary)
 				ui.Text(c, a.tf("diff.snap_downloading_title", "name", a.snapDownName)).FontSize(t.text.xs).FontWeight(500).TextColor(t.foreground).SingleLine()
 			})
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
@@ -1129,7 +1125,7 @@ func (a *App) renderDiffFieldChanges(c *ui.Context, entryKey string, changes []b
 					ui.Box(c).Padding(1, 4).Radius(t.radius.xs).Background(t.delBg).Children(func() {
 						numText(c, chg.Before).FontSize(t.text.micro).TextColor(t.delText).Strikethrough()
 					})
-					ui.Text(c, "→").FontSize(t.text.micro).TextColor(t.muted).SingleLine()
+					ui.Icon(c, icoArrowRight).Size(iconXs, iconXs).Shrink(0).TextColor(t.muted)
 					ui.Box(c).Padding(1, 4).Radius(t.radius.xs).Background(t.insBg).Children(func() {
 						numText(c, chg.After).FontSize(t.text.micro).FontWeight(500).TextColor(t.insText)
 					})

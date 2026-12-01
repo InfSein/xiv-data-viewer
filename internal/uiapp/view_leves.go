@@ -401,7 +401,12 @@ func (a *App) renderLeveDetailWithOpts(c *ui.Context, opts leveDetailPaneOpts) {
 									ui.Text(c, a.tf("leves.spearfishing_spot", "name", lv.SpearfishingPlaceName)).FontSize(t.text.xs).TextColor(t.subdued)
 								}
 								for _, obj := range lv.Objectives {
-									ui.Text(c, "• "+obj).FontSize(t.text.xs).TextColor(t.subdued)
+									ui.Row(c).FillWidth().Gap(8).AlignItems(ui.Start).Children(func() {
+										ui.Box(c).Width(6).Height(18).Shrink(0).Center().Children(func() {
+											ui.Box(c).Size(4, 4).Radius(t.radius.full).Background(t.idle)
+										})
+										ui.Text(c, obj).FontSize(t.text.xs).TextColor(t.subdued).Grow(1).Shrink(1)
+									})
 								}
 								if len(lv.CombatTargets) > 0 {
 									ui.Row(c).FillWidth().Gap(8).Wrap().Children(func() {
@@ -453,7 +458,7 @@ func (a *App) renderLeveDetailWithOpts(c *ui.Context, opts leveDetailPaneOpts) {
 													Padding(4, 8).Radius(t.radius.md))
 												btn.Children(func() {
 													ui.Row(c).Gap(5).AlignItems(ui.Center).Children(func() {
-														a.drawGameIcon(c, ri.IconID, ri.IsHQ, 18, 3)
+														a.drawGameIcon(c, ri.IconID, ri.IsHQ, 18, t.radius.xs)
 														ui.Text(c, ri.ItemName).FontSize(t.text.xs).TextColor(t.foreground).SingleLine()
 														if ri.IsHQ {
 															drawPill(c, "HQ", pillWarning)

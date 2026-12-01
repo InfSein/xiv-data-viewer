@@ -121,6 +121,12 @@ const (
 	iconMd float32 = 16
 	iconLg float32 = 18
 
+	spinnerSizeSm float32 = 12
+	spinnerSizeMd float32 = 14
+	spinnerSizeLg float32 = 20
+
+	emptyPlaceholder = "–"
+
 	motionFast = 120 * time.Millisecond
 	motionBase = 190 * time.Millisecond
 )
@@ -406,6 +412,22 @@ func applyAppThemeWithLang(c *ui.Context, mode string, lang i18n.Lang) uiTokens 
 	c.SetTheme(th)
 	c.Root().LineHeight(lineUI)
 	return t
+}
+
+// studioColors 返回 3D 模型影棚画布与悬浮标签的明暗色彩令牌。
+func studioColors(dark bool) (bg, pillBg, pillFg ui.Color) {
+	if dark {
+		return pSlate900.color(), pSlate950.color().Alpha(0.78), pSlate200.color()
+	}
+	return pSlate100.color(), pWhite.color().Alpha(0.84), pSlate700.color()
+}
+
+// themePreviewColors 返回设置页主题预览缩略图的色彩组合。
+func themePreviewColors(dark bool) (winBg, panelBg, lineCol, lineSub ui.Color) {
+	if dark {
+		return pSlate800.color(), pSlate950.color(), pSlate700.color(), pSlate800.color()
+	}
+	return pSlate100.color(), pWhite.color(), pSlate300.color(), pSlate200.color()
 }
 
 // themeOf 获取当前帧生效的语义色彩令牌。
@@ -1503,6 +1525,28 @@ func kitAlert(c *ui.Context, tone surfaceTone, text string) {
 	})
 }
 
+// kitInlineNotice 绘制用于卡片内部的无边框轻量行内提示，避免卡片内再套提示框。
+func kitInlineNotice(c *ui.Context, tone surfaceTone, text string) {
+	t := themeOf(c)
+	ico := icoInfo
+	col := t.infoText
+	switch tone {
+	case toneDanger:
+		ico = icoAlertCircle
+		col = t.dangerText
+	case toneWarning:
+		ico = icoAlertCircle
+		col = t.warningText
+	case toneSuccess:
+		ico = icoCheck
+		col = t.successText
+	}
+	ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Start).Children(func() {
+		ui.Icon(c, ico).Size(iconSm, iconSm).Margin(2, 0, 0, 0).Shrink(0).TextColor(col)
+		ui.Text(c, text).FontSize(t.text.xs).LineHeight(lineProse).TextColor(col).Grow(1).Shrink(1).Selectable()
+	})
+}
+
 // kitProgressBar 绘制统一 4px 细进度条（pct 范围 0~100）。
 func kitProgressBar(c *ui.Context, pct float32) {
 	t := themeOf(c)
@@ -1518,7 +1562,7 @@ func kitProgressBar(c *ui.Context, pct float32) {
 func kitLoading(c *ui.Context, title, desc string) {
 	t := themeOf(c)
 	ui.Column(c).Grow(1).FillWidth().Center().Padding(32, 24).Gap(10).Children(func() {
-		ui.Spinner(c).FontSize(20).TextColor(t.primary).Label(title)
+		ui.Spinner(c).FontSize(spinnerSizeLg).TextColor(t.primary).Label(title)
 		if title != "" {
 			ui.Text(c, title).FontSize(t.text.sm).FontWeight(600).TextColor(t.foreground).TextAlign(ui.Center)
 		}
@@ -1634,7 +1678,7 @@ var (
 
 	icoCopy = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg>`))
 
-	icoRefresh = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0 2 5.3"/><polyline points="20 5 20 11 14 11"/></svg>`))
+	icoRefresh = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 12a8.5 8.5 0 1 1-8.5-8.5c2.38 0 4.66.95 6.36 2.64L20.5 8.2"/><polyline points="20.5 3.5 20.5 8.2 15.8 8.2"/></svg>`))
 
 	icoMapPin = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-6.5-5.2-6.5-10.5a6.5 6.5 0 1 1 13 0C18.5 15.8 12 21 12 21Z"/><circle cx="12" cy="10.5" r="2.2"/></svg>`))
 
@@ -1702,7 +1746,7 @@ var (
 
 	icoTextSearch = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h4"/><path d="M14 3v5h5"/><path d="M19 8v2.5"/><line x1="8.5" y1="11.5" x2="12.5" y2="11.5"/><line x1="8.5" y1="15.5" x2="11" y2="15.5"/><circle cx="16.5" cy="16.5" r="3.2"/><line x1="18.9" y1="18.9" x2="21.2" y2="21.2"/></svg>`))
 
-	icoTextSearchFill = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M14.2 2.5H7A2.5 2.5 0 0 0 4.5 5v14A2.5 2.5 0 0 0 7 21.5h4.3a5.2 5.2 0 0 1-.8-2.8 5.2 5.2 0 0 1 5.2-5.2c1.45 0 2.76.6 3.7 1.56V7.8a1 1 0 0 0-.29-.7l-4.3-4.3a1 1 0 0 0-.61-.3Zm-.45 2.06L17.44 8.25H14.5a.75.75 0 0 1-.75-.75V4.56ZM8.5 10.75a.75.75 0 0 0 0 1.5h4.5a.75.75 0 0 0 0-1.5H8.5Zm0 3.75a.75.75 0 0 0 0 1.5h2a.75.75 0 0 0 0-1.5h-2Z"/><path d="M15.7 14.8a3.9 3.9 0 1 0 2.15 7.15l1.95 1.95a.9.9 0 1 0 1.27-1.27l-1.95-1.95A3.9 3.9 0 0 0 15.7 14.8Zm0 1.8a2.1 2.1 0 1 1 0 4.2 2.1 2.1 0 0 1 0-4.2Z"/></svg>`))
+	icoTextSearchFill = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor"><path d="M14.2 2.5H7A2.5 2.5 0 0 0 4.5 5v14A2.5 2.5 0 0 0 7 21.5h4.3a5.2 5.2 0 0 1-.8-2.8 5.2 5.2 0 0 1 5.2-5.2c1.45 0 2.76.6 3.7 1.56V7.8a1 1 0 0 0-.29-.7l-4.3-4.3a1 1 0 0 0-.61-.3Zm-.45 2.06L17.44 8.25H14.5a.75.75 0 0 1-.75-.75V4.56ZM8.5 10.75a.75.75 0 0 0 0 1.5h4.5a.75.75 0 0 0 0-1.5H8.5Zm0 3.75a.75.75 0 0 0 0 1.5h2a.75.75 0 0 0 0-1.5h-2Z"/><path d="M15.7 14.8a3.9 3.9 0 1 0 2.15 7.15l1.35 1.35a.85.85 0 1 0 1.2-1.2l-1.35-1.35A3.9 3.9 0 0 0 15.7 14.8Zm0 1.8a2.1 2.1 0 1 1 0 4.2 2.1 2.1 0 0 1 0-4.2Z"/></svg>`))
 
 	// 副本图标：城门/迷宫拱门造型，与侧边栏线/面双态风格一致
 	icoDungeon = ui.MustParseSVG([]byte(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V7h3v3h3V7h4v3h3V7h3v13"/><path d="M2 20h20"/><path d="M9.5 20v-5a2.5 2.5 0 0 1 5 0v5"/></svg>`))

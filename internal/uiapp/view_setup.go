@@ -394,7 +394,7 @@ func (a *App) renderSetupView(c *ui.Context) {
 						// 5. 静默底栏：配置保存位置
 						ui.Row(c).FillWidth().Padding(14, 0, 0, 0).
 							BorderWidth(hairline, 0, 0, 0).BorderColor(t.border).Children(func() {
-							ui.Text(c, a.t("setup.config_path_prefix")+config.ConfigFilePath(a.dataDir)).
+							ui.Text(c, a.tf("setup.config_path", "path", config.ConfigFilePath(a.dataDir))).
 								FontSize(t.text.micro).TextColor(t.muted).Selectable().Grow(1).Shrink(1)
 						})
 					})
@@ -505,15 +505,13 @@ func (a *App) renderSetupPathBlock(
 	}
 
 	dropWrap.Children(func() {
-		// 标题行：右侧仅在已填写内容后展示清晰状态标签，空态保持安静
+		// 标题行：右侧仅在路径有误或拖入时提示，校验通过统一由输入框下方就地反馈
 		ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(8).Children(func() {
 			ui.Text(c, title).FontSize(t.text.sm).FontWeight(600).TextColor(t.foreground)
 			switch diag.status {
-			case pathValid:
-				drawPill(c, a.tf("setup.pill_valid", "version", diag.version), pillPositive)
 			case pathInvalid:
 				drawPill(c, a.t("setup.pill_invalid"), pillNegative)
-			default:
+			case pathEmpty:
 				if dropWrap.FileDragOver() {
 					drawPill(c, a.t("setup.pill_drop"), pillAccent)
 				}
@@ -651,14 +649,11 @@ func (a *App) renderLoadingView(c *ui.Context) {
 					Justify(ui.Center).AlignItems(ui.Center).
 					Padding(28, 32).Children(func() {
 					ui.Column(c).FillWidth().MaxWidth(480).Gap(20).Children(func() {
-						// 1. 顶部标题、旋转指示与只读徽章
+						// 1. 顶部标题与旋转指示
 						ui.Column(c).FillWidth().Gap(6).Children(func() {
-							ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(10).Children(func() {
-								ui.Row(c).Gap(10).AlignItems(ui.Center).Children(func() {
-									ui.Spinner(c).FontSize(18).TextColor(t.primary).Label(a.t("loading.spinner"))
-									ui.Text(c, a.t("loading.title")).FontSize(t.text.xl).FontWeight(600).TextColor(t.foreground)
-								})
-								drawPill(c, a.t("common.readonly_mode"), pillPositive)
+							ui.Row(c).FillWidth().AlignItems(ui.Center).Gap(10).Children(func() {
+								ui.Spinner(c).FontSize(spinnerSizeLg).TextColor(t.primary).Label(a.t("loading.spinner"))
+								ui.Text(c, a.t("loading.title")).FontSize(t.text.xl).FontWeight(600).TextColor(t.foreground)
 							})
 							if clientSummary != "" {
 								numText(c, clientSummary).FontSize(t.text.xs).TextColor(t.muted)
@@ -725,9 +720,9 @@ func drawLoadingStageRow(c *ui.Context, title, status string, active, done bool)
 				case done:
 					ui.Icon(c, icoCheck).Size(iconSm, iconSm).TextColor(t.successText)
 				case active:
-					drawStatusDot(c, t.primary)
+					ui.Spinner(c).FontSize(spinnerSizeSm).TextColor(t.primary)
 				default:
-					drawStatusDot(c, t.border)
+					ui.Box(c).Size(6, 6).Radius(t.radius.full).Border(strokeWidth, t.border)
 				}
 			})
 
@@ -779,10 +774,7 @@ func (a *App) renderSettingsView(c *ui.Context) {
 						},
 						func() {
 							ui.Row(c).FillWidth().Padding(14, 16).Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(16).Children(func() {
-								ui.Column(c).Gap(2).Grow(1).Shrink(1).Children(func() {
-									ui.Text(c, a.t("settings.theme_title")).FontSize(t.text.sm).FontWeight(500).TextColor(t.foreground)
-									ui.Text(c, a.t("settings.theme_desc")).FontSize(t.text.xs).TextColor(t.muted)
-								})
+								ui.Text(c, a.t("settings.theme_title")).FontSize(t.text.sm).FontWeight(500).TextColor(t.foreground).Grow(1).Shrink(1)
 								ui.Row(c).Gap(10).Shrink(0).Children(func() {
 									a.renderThemeTile(c, "system", a.t("settings.theme_system"))
 									a.renderThemeTile(c, "light", a.t("settings.theme_light"))
@@ -809,10 +801,10 @@ func (a *App) renderSettingsView(c *ui.Context) {
 						func() {
 							ui.Column(c).FillWidth().Padding(12, 16).Gap(10).Children(func() {
 								if a.draftError != "" {
-									kitAlert(c, toneDanger, a.draftError)
+									kitInlineNotice(c, toneDanger, a.draftError)
 								}
 								if a.draftNotice != "" {
-									kitAlert(c, toneSuccess, a.draftNotice)
+									kitInlineNotice(c, toneSuccess, a.draftNotice)
 								}
 								ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Children(func() {
 									if kitButton(c, "settings-revert-btn", a.t("settings.revert"), btnOpts{variant: btnGhost, size: btnSizeSm, disabled: !pathDirty}) {
@@ -858,7 +850,7 @@ func (a *App) renderSettingsView(c *ui.Context) {
 					if a.status != nil && a.status.HasGlobal {
 						glState = a.tf("settings.state_loaded", "version", a.status.GlobalVersion)
 					}
-					statsText := "–"
+					statsText := emptyPlaceholder
 					if a.status != nil {
 						statsText = a.tf("settings.stats_summary",
 							"items", formatInt(a.status.Stats.TotalItems),
@@ -908,16 +900,7 @@ func (a *App) renderThemeTile(c *ui.Context, mode, label string) {
 			}
 
 			drawHalf := func(dark bool) {
-				var winBg, panelBg, lineCol ui.Color
-				if dark {
-					winBg = pSlate800.color()
-					panelBg = pSlate950.color()
-					lineCol = pSlate700.color()
-				} else {
-					winBg = pSlate100.color()
-					panelBg = pWhite.color()
-					lineCol = pSlate300.color()
-				}
+				winBg, panelBg, lineCol, _ := themePreviewColors(dark)
 				ui.Row(c).Grow(1).FillHeight().Background(winBg).Padding(5).Gap(4).Children(func() {
 					ui.Column(c).Width(14).FillHeight().Gap(3).Padding(2, 0).Children(func() {
 						ui.Box(c).FillWidth().Height(3).Radius(2).Background(lineCol)
@@ -938,17 +921,19 @@ func (a *App) renderThemeTile(c *ui.Context, mode, label string) {
 				case "dark":
 					drawHalf(true)
 				default:
+					lWin, lPanel, lLine, lSub := themePreviewColors(false)
+					dWin, dPanel, dLine, dSub := themePreviewColors(true)
 					ui.Row(c).Fill().Children(func() {
-						ui.Row(c).Grow(1).FillHeight().Background(pSlate100.color()).Padding(5, 0, 5, 5).Children(func() {
-							ui.Column(c).Fill().Radius(4, 0, 0, 4).Background(pWhite.color()).Padding(5).Gap(4).Children(func() {
-								ui.Box(c).FillWidth().Height(4).Radius(2).Background(pSlate300.color())
-								ui.Box(c).Width(16).Height(3).Radius(2).Background(pSlate200.color())
+						ui.Row(c).Grow(1).FillHeight().Background(lWin).Padding(5, 0, 5, 5).Children(func() {
+							ui.Column(c).Fill().Radius(4, 0, 0, 4).Background(lPanel).Padding(5).Gap(4).Children(func() {
+								ui.Box(c).FillWidth().Height(4).Radius(2).Background(lLine)
+								ui.Box(c).Width(16).Height(3).Radius(2).Background(lSub)
 							})
 						})
-						ui.Row(c).Grow(1).FillHeight().Background(pSlate800.color()).Padding(5, 5, 5, 0).Children(func() {
-							ui.Column(c).Fill().Radius(0, 4, 4, 0).Background(pSlate950.color()).Padding(5).Gap(4).Children(func() {
-								ui.Box(c).FillWidth().Height(4).Radius(2).Background(pSlate700.color())
-								ui.Box(c).Width(16).Height(3).Radius(2).Background(pSlate800.color())
+						ui.Row(c).Grow(1).FillHeight().Background(dWin).Padding(5, 5, 5, 0).Children(func() {
+							ui.Column(c).Fill().Radius(0, 4, 4, 0).Background(dPanel).Padding(5).Gap(4).Children(func() {
+								ui.Box(c).FillWidth().Height(4).Radius(2).Background(dLine)
+								ui.Box(c).Width(16).Height(3).Radius(2).Background(dSub)
 							})
 						})
 					})

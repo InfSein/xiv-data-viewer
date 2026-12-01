@@ -140,7 +140,7 @@ func (a *App) renderAchievementRewardCell(c *ui.Context, ach gamedata.Achievemen
 
 	ui.Column(c).Width(achColRewardW).Shrink(0).Gap(4).Children(func() {
 		if !hasTitle && !hasItem {
-			ui.Text(c, "–").FontSize(t.text.xs).TextColor(t.idle)
+			ui.Text(c, emptyPlaceholder).FontSize(t.text.xs).TextColor(t.idle)
 			return
 		}
 		if hasTitle {
@@ -160,7 +160,7 @@ func (a *App) renderAchievementRewardCell(c *ui.Context, ach gamedata.Achievemen
 				FillWidth().Padding(4, 7).Radius(t.radius.md))
 			btn.Children(func() {
 				ui.Row(c).FillWidth().Gap(6).AlignItems(ui.Center).Children(func() {
-					a.drawGameIcon(c, ach.RewardItemIconID, false, 18, 3)
+					a.drawGameIcon(c, ach.RewardItemIconID, false, 18, t.radius.xs)
 					ui.Text(c, ach.RewardItemNameCn).FontSize(t.text.xs).FontWeight(500).TextColor(t.infoText).SingleLine().Grow(1).Shrink(1)
 				})
 			})
@@ -277,7 +277,7 @@ func (a *App) renderAchievementTableHeader(c *ui.Context) {
 		ui.Text(c, a.t("achievements.col_id")).FontSize(t.text.xs).FontWeight(500).TextColor(t.muted).Width(achColIDW).Shrink(0).TextAlign(ui.End)
 		ui.Text(c, a.t("achievements.col_name")).FontSize(t.text.xs).FontWeight(500).TextColor(t.muted).Width(achColNameW).Shrink(0)
 		ui.Text(c, a.t("achievements.col_category")).FontSize(t.text.xs).FontWeight(500).TextColor(t.muted).Width(achColCatW).Shrink(0)
-		ui.Text(c, a.t("achievements.col_points")).FontSize(t.text.xs).FontWeight(500).TextColor(t.muted).Width(achColPointsW).Shrink(0).TextAlign(ui.Center)
+		ui.Text(c, a.t("achievements.col_points")).FontSize(t.text.xs).FontWeight(500).TextColor(t.muted).Width(achColPointsW).Shrink(0).TextAlign(ui.End)
 		ui.Text(c, a.t("achievements.col_condition")).FontSize(t.text.xs).FontWeight(500).TextColor(t.muted).Grow(1).Shrink(1).MinWidth(achColCondMin)
 		ui.Text(c, a.t("achievements.col_reward")).FontSize(t.text.xs).FontWeight(500).TextColor(t.muted).Width(achColRewardW).Shrink(0)
 		ui.Box(c).Width(achColFavW).Shrink(0).Center().Children(func() {
@@ -330,11 +330,11 @@ func (a *App) renderAchievementTableRows(
 						ui.Text(c, ach.CategoryName).FontSize(t.text.micro).TextColor(t.muted).SingleLine()
 					})
 
-					numTextf(c, "%d", ach.Points).FontSize(t.text.xs).FontWeight(600).TextColor(t.foreground).Width(achColPointsW).Shrink(0).TextAlign(ui.Center).SingleLine()
+					numTextf(c, "%d", ach.Points).FontSize(t.text.xs).FontWeight(600).TextColor(t.foreground).Width(achColPointsW).Shrink(0).TextAlign(ui.End).SingleLine()
 
 					desc := ach.DescriptionCn
 					if desc == "" {
-						desc = "–"
+						desc = emptyPlaceholder
 					}
 					ui.Text(c, desc).FontSize(t.text.xs).TextColor(t.subdued).Grow(1).Shrink(1).MinWidth(achColCondMin)
 

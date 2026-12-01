@@ -208,7 +208,7 @@ type App struct {
 	selectedDetail     *gamedata.ItemDetail
 	showHQ             bool
 	activeRecipeIdx    int
-	copiedItemID       int
+	copiedKey          string
 	copiedUntil        time.Time
 	detailScroll       ui.ScrollState
 	itemListScroll     ui.ScrollState

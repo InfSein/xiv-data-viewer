@@ -47,15 +47,15 @@ func (a *App) renderMapModal(c *ui.Context) {
 
 		// 地图贴图与坐标定位标记（520×520，适配最小 640px 窗口高度）
 		const mapSize float32 = 520
-		ui.Box(c).FillWidth().Padding(16).Center().Background(t.card).Children(func() {
-			ui.Box(c).Size(mapSize, mapSize).Radius(t.radius.lg).Background(t.background).Border(hairline, t.border).Clip().Children(func() {
+		ui.Box(c).FillWidth().Padding(16).Center().Children(func() {
+			ui.Box(c).Size(mapSize, mapSize).Radius(t.radius.lg).Background(t.card).Border(hairline, t.border).Clip().Children(func() {
 				bmp, loading := a.bitmaps.GetMap(a.service, a.win, m.MapPath)
 				if bmp != nil {
 					ui.Image(c, bmp).Size(mapSize, mapSize).Fit(ui.Cover)
 				} else {
 					ui.Column(c).Fill().Center().Gap(8).Children(func() {
 						if loading {
-							ui.Spinner(c).FontSize(20).TextColor(t.primary).Label(a.t("map.loading"))
+							ui.Spinner(c).FontSize(spinnerSizeLg).TextColor(t.primary).Label(a.t("map.loading"))
 							ui.Text(c, a.t("map.loading_desc")).FontSize(t.text.xs).TextColor(t.muted)
 						} else {
 							ui.Text(c, a.t("map.unavailable")).FontSize(t.text.sm).TextColor(t.muted)
@@ -390,12 +390,9 @@ func (a *App) renderUpdateModal(c *ui.Context) {
 			ui.Column(c).FillWidth().Padding(16, 20).Gap(12).Children(func() {
 				switch a.updateState {
 				case updateChecking:
-					kitBlock(c, ui.Row(c).FillWidth().Padding(16).Gap(12).AlignItems(ui.Center), toneCard).Children(func() {
-						ui.Spinner(c).FontSize(18).TextColor(t.primary).Label(a.t("update.checking"))
-						ui.Column(c).Gap(3).Grow(1).Shrink(1).Children(func() {
-							ui.Text(c, a.t("update.checking")).FontSize(t.text.sm).FontWeight(500).TextColor(t.foreground)
-							ui.Text(c, a.t("update.checking_hint")).FontSize(t.text.xs).TextColor(t.muted)
-						})
+					ui.Row(c).FillWidth().Padding(12, 4).Gap(12).AlignItems(ui.Center).Children(func() {
+						ui.Spinner(c).FontSize(spinnerSizeLg).TextColor(t.primary).Label(a.t("update.checking"))
+						ui.Text(c, a.t("update.checking")).FontSize(t.text.sm).FontWeight(500).TextColor(t.foreground)
 					})
 
 				case updateUpToDate:
@@ -507,7 +504,13 @@ func (a *App) renderUpdateModal(c *ui.Context) {
 					}
 
 				case updateError:
-					kitAlert(c, toneDanger, a.t("update.error_title")+" — "+a.t("update.error_desc"))
+					kitBlock(c, ui.Row(c).FillWidth().Padding(12, 14).Gap(10).AlignItems(ui.Start), toneDanger).Children(func() {
+						ui.Icon(c, icoAlertCircle).Size(iconMd, iconMd).Margin(2, 0, 0, 0).Shrink(0)
+						ui.Column(c).Gap(3).Grow(1).Shrink(1).Children(func() {
+							ui.Text(c, a.t("update.error_title")).FontSize(t.text.sm).FontWeight(600)
+							ui.Text(c, a.t("update.error_desc")).FontSize(t.text.xs).LineHeight(lineProse)
+						})
+					})
 					if strings.TrimSpace(a.updateErrorMsg) != "" {
 						kitBlock(c, ui.Column(c).FillWidth().Padding(12).Gap(4), toneCard).Children(func() {
 							ui.Text(c, a.tf("update.error_detail", "err", a.updateErrorMsg)).FontSize(t.text.xs).LineHeight(lineProse).TextColor(t.muted).Selectable()

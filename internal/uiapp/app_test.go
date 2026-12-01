@@ -162,7 +162,7 @@ func TestMinimumViewportAndFilterReset(t *testing.T) {
 
 	// 验证最小窗口尺寸 1024×640 渲染稳定（含引导页与地图/导出弹窗边界）
 	tt := ui.NewTester(app.View, 1024, 640)
-	if !tt.HasText("选择 FF14 游戏目录") || !tt.HasText("读取并进入工作台") {
+	if !tt.HasText("选择 FF14 游戏目录") || !tt.HasText("读取并开始") {
 		t.Fatalf("最小视口下引导页主配置区未渲染: %q", tt.Texts())
 	}
 
@@ -393,7 +393,7 @@ func TestQuestLeveAndCollectablesViews(t *testing.T) {
 	if err := tt.Click("理符"); err != nil {
 		t.Fatalf("点击理符导航失败: %v", err)
 	}
-	if app.tab != tabLeves || !tt.HasText("大量制作：甜点委托") || !tt.HasText("随机奖励道具池") {
+	if app.tab != tabLeves || !tt.HasText("大量制作：甜点委托") || !tt.HasText("随机奖励物品池") {
 		t.Fatalf("理符视图渲染异常: tab=%v", app.tab)
 	}
 
@@ -738,8 +738,8 @@ func TestSetupModesDiagnosisAndLoadingView(t *testing.T) {
 	if app.draftCNPath != cnDir {
 		t.Fatalf("期望一键改选回根目录 %q，实际: %q", cnDir, app.draftCNPath)
 	}
-	if !tt.HasText("已识别 · v2026.11.01.0000.0000") {
-		t.Fatalf("有效目录识别徽章未显示: %v", tt.Texts())
+	if !tt.HasText("目录有效 · 客户端 v2026.11.01.0000.0000") {
+		t.Fatalf("有效目录识别反馈未显示: %v", tt.Texts())
 	}
 
 	// 5. 选到上级目录应能探测出游戏子文件夹
@@ -767,7 +767,7 @@ func TestSetupModesDiagnosisAndLoadingView(t *testing.T) {
 	app.loadSheetsTotal = 92
 	app.loadingStatusTxt = "正在读取游戏数据表..."
 	tt.Frame()
-	for _, want := range []string{"正在读取本地游戏数据", "只读模式", "读取游戏原始数据表", "46 / 92 张表", "构建物品、配方与任务索引"} {
+	for _, want := range []string{"正在读取本地游戏数据", "所有游戏文件均从本地只读读取。", "读取游戏原始数据表", "46 / 92 张表", "构建物品、配方与任务索引"} {
 		if !tt.HasText(want) {
 			t.Fatalf("加载页缺少预期文案 %q: %v", want, tt.Texts())
 		}
@@ -866,18 +866,18 @@ func TestAchievementsViewFiltersAndColumns(t *testing.T) {
 
 	// 1. 验证合并后的表头且不再存在拆分的独立列头
 	texts := tt.Texts()
-	if !slices.Contains(texts, "奖励称号 / 道具") || slices.Contains(texts, "奖励称号") || slices.Contains(texts, "奖励道具") {
+	if !slices.Contains(texts, "奖励称号 / 物品") || slices.Contains(texts, "奖励称号") || slices.Contains(texts, "奖励物品") {
 		t.Fatalf("奖励列合并未生效: %v", texts)
 	}
 
-	// 验证点数列宽度已扩大且表头与数值水平居中对齐
+	// 验证点数列宽度已扩大且表头与数值右对齐（遵循表格数值列右对齐规范）
 	hdrPts, okHdr := tt.Find("点数")
 	valPts, okVal := tt.Find("30")
 	if !okHdr || !okVal {
 		t.Fatalf("未定位到点数表头或数值节点: hdr=%v val=%v", okHdr, okVal)
 	}
-	if hdrPts.W < 80 || math.Abs(float64((hdrPts.X+hdrPts.W/2)-(valPts.X+valPts.W/2))) > 1.0 {
-		t.Fatalf("点数列宽度或水平居中未对齐: hdr=%+v val=%+v", hdrPts, valPts)
+	if hdrPts.W < 80 || math.Abs(float64((hdrPts.X+hdrPts.W)-(valPts.X+valPts.W))) > 1.0 {
+		t.Fatalf("点数列宽度或右对齐未对齐: hdr=%+v val=%+v", hdrPts, valPts)
 	}
 
 	// 2. 验证即使英文成就名非空，日文成就名也同步展示，且日文在前英文在后
@@ -956,7 +956,7 @@ func TestAchievementsViewFiltersAndColumns(t *testing.T) {
 
 	// 验证最小窗口尺寸 1024×640 下成就页稳定渲染
 	ttMin := ui.NewTester(app.View, 1024, 640)
-	if !ttMin.HasText("成就与称号") || !ttMin.HasText("奖励称号 / 道具") || !ttMin.HasText("サスタシャの踏破者") {
+	if !ttMin.HasText("成就与称号") || !ttMin.HasText("奖励称号 / 物品") || !ttMin.HasText("サスタシャの踏破者") {
 		t.Fatalf("最小视口下成就页面渲染异常: %v", ttMin.Texts())
 	}
 
@@ -2814,7 +2814,7 @@ func TestHistoryRecentAndFavoritesWorkflow(t *testing.T) {
 		t.Fatalf("点击物品行失败: %v", err)
 	}
 	// 打开多个物品后，物品详情顶部栏不应再显示旧版「最近」快捷标签，而是常驻显示物品 ID 与基本信息
-	if !tt.HasText("物品 #2") || !tt.HasText("· 食材 · 品级 102") {
+	if !tt.HasText("物品 #2") || !tt.HasText("食材") || !tt.HasText("· 品级 102") {
 		t.Fatalf("物品详情顶部栏应常驻显示物品 ID 与基本信息: %v", tt.Texts())
 	}
 	if r, ok := tt.Find("星光苹果馅饼"); ok && r.X >= app.sidebarW+app.listW {
@@ -2823,7 +2823,7 @@ func TestHistoryRecentAndFavoritesWorkflow(t *testing.T) {
 	if err := tt.Click("星光苹果馅饼"); err != nil {
 		t.Fatalf("点击物品行失败: %v", err)
 	}
-	if !tt.HasText("物品 #3") || !tt.HasText("· 食品 · 品级 103") {
+	if !tt.HasText("物品 #3") || !tt.HasText("食品") || !tt.HasText("· 品级 103") {
 		t.Fatalf("物品详情顶部栏应常驻显示当前物品 #3 ID 与基本信息: %v", tt.Texts())
 	}
 	if err := tt.Click("加入收藏"); err != nil {
@@ -2883,7 +2883,7 @@ func TestHistoryRecentAndFavoritesWorkflow(t *testing.T) {
 		t.Fatalf("期望最近记录 4 条（去重后的物品/任务/理符），实际: %d (%+v)", len(app.records.Recent), app.records.Recent)
 	}
 	// 默认选中最新打开的理符 #201
-	if app.recentSelectedKind != config.RecordKindLeve || app.recentSelectedID != 201 || !tt.HasText("随机奖励道具池") && !tt.HasText("需要交纳道具") {
+	if app.recentSelectedKind != config.RecordKindLeve || app.recentSelectedID != 201 || !tt.HasText("随机奖励物品池") && !tt.HasText("交纳物品") {
 		t.Fatalf("最近页面应默认展示最新打开的理符详情: kind=%s id=%d", app.recentSelectedKind, app.recentSelectedID)
 	}
 	// 点击列表中的「启程之日」，右侧应展示任务详情且不打乱最近列表顺序
@@ -2970,14 +2970,14 @@ func TestHistoryRecentAndFavoritesWorkflow(t *testing.T) {
 	if err := tt.Click("收藏理符"); err != nil {
 		t.Fatalf("点击收藏理符 tab 失败: %v", err)
 	}
-	if app.favTab != "leve" || !tt.HasText("大量制作：甜点委托") || !tt.HasText("需要交纳道具") {
+	if app.favTab != "leve" || !tt.HasText("大量制作：甜点委托") || !tt.HasText("交纳物品") {
 		t.Fatalf("收藏理符 tab 未展示理符详情: favTab=%q texts=%v", app.favTab, tt.Texts())
 	}
 
 	if err := tt.Click("收藏成就"); err != nil {
 		t.Fatalf("点击收藏成就 tab 失败: %v", err)
 	}
-	if app.favTab != "achievement" || !tt.HasText("奖励称号 / 道具") || !tt.HasText("美食鉴赏家") || tt.HasText("胜利的荣光1") {
+	if app.favTab != "achievement" || !tt.HasText("奖励称号 / 物品") || !tt.HasText("美食鉴赏家") || tt.HasText("胜利的荣光1") {
 		t.Fatalf("收藏成就 tab 未展示与成就页一致的表格视图: favTab=%q texts=%v", app.favTab, tt.Texts())
 	}
 
@@ -2985,7 +2985,7 @@ func TestHistoryRecentAndFavoritesWorkflow(t *testing.T) {
 	if err := tt.Click("取消收藏 美食鉴赏家"); err != nil {
 		t.Fatalf("在收藏成就页面取消收藏失败: %v", err)
 	}
-	if app.isFavorite(config.RecordKindAchievement, 1002) || !tt.HasText("还没有收藏的成就") {
+	if app.isFavorite(config.RecordKindAchievement, 1002) || !tt.HasText("暂无收藏的成就") {
 		t.Fatalf("取消唯一收藏成就后应显示空状态: fav=%v texts=%v", app.isFavorite(config.RecordKindAchievement, 1002), tt.Texts())
 	}
 
@@ -3218,5 +3218,191 @@ func TestGlobalControlBarLayoutThemeGitHubAndMiniPlayer(t *testing.T) {
 	}
 	if _, ok := ttMin.Find(playingLabel); ok {
 		t.Fatalf("点击停止后外部播放组件应自动收起隐藏")
+	}
+}
+
+func TestItemPageAdjustments(t *testing.T) {
+	dataDir := t.TempDir()
+	app := newZHApp(t, dataDir)
+	defer app.Close()
+
+	// 构造带分类图标、多语言名称、可 HQ 且无常规来源（用于验证「其他」与网格尾行对齐）的测试物品
+	summary := gamedata.ItemSummary{
+		ID:             5101,
+		NameCn:         "星丝布",
+		NameZh:         "星丝布",
+		NameJa:         "アストラルシルク",
+		NameEn:         "Astral Silk",
+		IconID:         21601,
+		ItemLevel:      180,
+		CategoryID:     51,
+		CategoryName:   "布料",
+		CategoryIconID: 60142,
+		CanBeHQ:        true,
+		IsTradable:     true,
+		IsMarketable:   true,
+	}
+	store := &gamedata.Store{
+		PrimaryVersion:  "2026.12.01",
+		ItemSummaries:   []gamedata.ItemSummary{summary},
+		ItemSummaryByID: map[int]gamedata.ItemSummary{summary.ID: summary},
+		ItemsPrimary:    map[int]sqpack.Row{summary.ID: {}},
+	}
+	svc := gamedata.NewService(store)
+	app.activateLangState(&langSessionCache{
+		service: svc,
+		status:  svc.GetSystemStatus(),
+	}, false)
+	app.mode = modeReady
+	app.tab = tabWorkbench
+	app.selectedItemID = summary.ID
+	app.selectedDetail = &gamedata.ItemDetail{
+		ItemSummary:   summary,
+		DescriptionCn: "用于测试物品页面调整的布料。",
+		StackSize:     999,
+		PriceLow:      12,
+		IsSellable:    true,
+		EquipmentStats: &gamedata.EquipmentStats{
+			DefensePhys:   100,
+			DefensePhysHQ: 115,
+		},
+		UsedInRecipes: []gamedata.UsedInRecipeItem{
+			{RecipeID: 1, ResultItemID: 6001, ResultNameCn: "测试成品1", CraftJobName: "裁衣匠", RecipeLevel: 60, AmountRequired: 1},
+			{RecipeID: 2, ResultItemID: 6002, ResultNameCn: "测试成品2", CraftJobName: "裁衣匠", RecipeLevel: 60, AmountRequired: 2},
+			{RecipeID: 3, ResultItemID: 6003, ResultNameCn: "测试成品3", CraftJobName: "裁衣匠", RecipeLevel: 60, AmountRequired: 3},
+			{RecipeID: 4, ResultItemID: 6004, ResultNameCn: "测试成品4", CraftJobName: "裁衣匠", RecipeLevel: 60, AmountRequired: 4},
+		},
+	}
+
+	// 注入鲜明紫色的物品类型图标位图（60142），用于验证列表与详情均在类型名称前方绘制
+	catImg := image.NewRGBA(image.Rect(0, 0, 16, 16))
+	for y := 0; y < 16; y++ {
+		for x := 0; x < 16; x++ {
+			off := y*catImg.Stride + x*4
+			catImg.Pix[off], catImg.Pix[off+1], catImg.Pix[off+2], catImg.Pix[off+3] = 210, 40, 190, 255
+		}
+	}
+	app.bitmaps.put("icon:60142:false", ui.NewBitmap(catImg))
+
+	// 1. 筛选分类中不应再包含「雇员探险」
+	for _, f := range app.itemScopeFilters() {
+		if f.mode == "retainer_venture" {
+			t.Fatalf("itemScopeFilters 不应再包含 retainer_venture")
+		}
+	}
+
+	tt := ui.NewTester(app.View, 1366, 768)
+	tt.Frame()
+	tt.Frame()
+
+	if tt.HasText("雇员探险") {
+		t.Fatalf("物品筛选条中不应显示「雇员探险」: %v", tt.Texts())
+	}
+
+	// 2. 获取途径无常规来源时应显示「其他」，不得再显示「副本掉落 / 活动奖励」
+	if !tt.HasText("其他") || tt.HasText("副本掉落 / 活动奖励") {
+		t.Fatalf("获取途径回退文案应为「其他」: %v", tt.Texts())
+	}
+
+	// 3. 验证纯图标多语言复制按钮（主语言 / JA / EN）且右上角不再有旧复制按钮
+	favRect, okFav := tt.Find(app.t("favorites.add_btn"))
+	copyPrimaryRect, okCopyPrimary := tt.Find(app.t("detail.copy_name"))
+	copyJaRect, okCopyJa := tt.Find(app.t("detail.copy_name") + " (JA)")
+	copyEnRect, okCopyEn := tt.Find(app.t("detail.copy_name") + " (EN)")
+	if !okFav || !okCopyPrimary || !okCopyJa || !okCopyEn {
+		t.Fatalf("缺少收藏或多语言复制图标按钮: fav=%v primary=%v ja=%v en=%v texts=%v",
+			okFav, okCopyPrimary, okCopyJa, okCopyEn, tt.Texts())
+	}
+	// 主名称与副语言复制按钮均应位于详情正文区（低于顶部工具栏）且为紧凑纯图标尺寸
+	if copyPrimaryRect.Y <= favRect.Y+favRect.H || copyPrimaryRect.W > 28 || copyJaRect.W > 24 || copyEnRect.W > 24 {
+		t.Fatalf("复制按钮应移入详情内名称后并保持纯图标尺寸: fav=%+v primary=%+v ja=%+v en=%+v", favRect, copyPrimaryRect, copyJaRect, copyEnRect)
+	}
+	if err := tt.Click(app.t("detail.copy_name")); err != nil {
+		t.Fatalf("点击主名称复制按钮失败: %v", err)
+	}
+	if got := tt.Clipboard(); got != "星丝布" {
+		t.Fatalf("点击主名称复制按钮剪贴板应为「星丝布」，实际: %q", got)
+	}
+	if err := tt.Click(app.t("detail.copy_name") + " (JA)"); err != nil {
+		t.Fatalf("点击日文名称复制按钮失败: %v", err)
+	}
+	if got := tt.Clipboard(); got != "アストラルシルク" {
+		t.Fatalf("点击日文名称复制按钮剪贴板应为「アストラルシルク」，实际: %q", got)
+	}
+	if err := tt.Click(app.t("detail.copy_name") + " (EN)"); err != nil {
+		t.Fatalf("点击英文名称复制按钮失败: %v", err)
+	}
+	if got := tt.Clipboard(); got != "Astral Silk" {
+		t.Fatalf("点击英文名称复制按钮剪贴板应为「Astral Silk」，实际: %q", got)
+	}
+
+	// 4. 验证 NQ/HQ 切换按钮已从右上角工具条移入详情标题行并与品质标识整合
+	nqRect, okNQ := tt.Find(app.t("common.nq"))
+	hqRect, okHQ := tt.Find(app.t("common.hq"))
+	if !okNQ || !okHQ {
+		t.Fatalf("详情内未找到整合后的 NQ/HQ 切换按钮: nq=%v hq=%v", okNQ, okHQ)
+	}
+	if nqRect.Y <= favRect.Y+favRect.H || hqRect.Y <= favRect.Y+favRect.H {
+		t.Fatalf("NQ/HQ 切换按钮应位于详情内容区而非右上角顶栏: fav=%+v nq=%+v hq=%+v", favRect, nqRect, hqRect)
+	}
+	if math.Abs(float64(nqRect.Y-copyPrimaryRect.Y)) > 12 {
+		t.Fatalf("NQ/HQ 切换按钮应与主标题行对齐: copy=%+v nq=%+v", copyPrimaryRect, nqRect)
+	}
+	// 默认显示 HQ 数值 115；点击 NQ 后应切换为 100，再点击 HQ 恢复 115
+	if !app.showHQ || !tt.HasText("115") {
+		t.Fatalf("默认应显示 HQ 数值 115: showHQ=%v", app.showHQ)
+	}
+	if err := tt.Click(app.t("common.nq")); err != nil {
+		t.Fatalf("点击详情内 NQ 按钮失败: %v", err)
+	}
+	if app.showHQ || !tt.HasText("100") {
+		t.Fatalf("点击 NQ 后应切换为 NQ 模式并显示 100: showHQ=%v", app.showHQ)
+	}
+	if err := tt.Click(app.t("common.hq")); err != nil {
+		t.Fatalf("点击详情内 HQ 按钮失败: %v", err)
+	}
+	if !app.showHQ || !tt.HasText("115") {
+		t.Fatalf("点击 HQ 后应恢复 HQ 模式并显示 115: showHQ=%v", app.showHQ)
+	}
+
+	// 5. 验证「用于制作」最后一行仅 1 个卡片时，其宽度仍与首行满列卡片严格对齐
+	used1, ok1 := tt.Find("测试成品1")
+	used2, ok2 := tt.Find("测试成品2")
+	used3, ok3 := tt.Find("测试成品3")
+	used4, ok4 := tt.Find("测试成品4")
+	if !ok1 || !ok2 || !ok3 || !ok4 {
+		t.Fatalf("未找到用于制作测试卡片: %v %v %v %v", ok1, ok2, ok3, ok4)
+	}
+	for i, rect := range []ui.Rect{used2, used3, used4} {
+		if math.Abs(float64(rect.W-used1.W)) > 0.5 {
+			t.Fatalf("用于制作卡片 #%d 宽度 %.2f 与首卡 %.2f 不一致（尾行未对齐）", i+2, rect.W, used1.W)
+		}
+	}
+	if used4.Y <= used1.Y {
+		t.Fatalf("第 4 张卡片应位于第二行: card1=%+v card4=%+v", used1, used4)
+	}
+
+	// 6. 验证列表与详情的类型名称前方确实渲染了类型图标像素（RGB=(210,40,190)）
+	rendered := ui.Render(app.View, 1366, 768, 1)
+	purpleCountLeft := 0
+	purpleCountRight := 0
+	splitX := int(app.sidebarW + app.listW)
+	for y := 0; y < 768; y++ {
+		for x := 0; x < 1366; x++ {
+			px := rendered.RGBAAt(x, y)
+			if px.R > 190 && px.G < 70 && px.B > 170 {
+				if x < splitX {
+					purpleCountLeft++
+				} else {
+					purpleCountRight++
+				}
+			}
+		}
+	}
+	if purpleCountLeft < 100 {
+		t.Fatalf("左侧物品列表类型名称前方未渲染类型图标像素: count=%d", purpleCountLeft)
+	}
+	if purpleCountRight < 200 {
+		t.Fatalf("右侧物品详情（顶栏与主信息行）类型名称前方未渲染类型图标像素: count=%d", purpleCountRight)
 	}
 }

@@ -1192,8 +1192,7 @@ func (a *App) renderFavoritesTabHeader(c *ui.Context, counts favoriteTabCounts) 
 
 	kitPanel(c, a.panelRadius(c)).FillWidth().Shrink(0).Padding(8, 16).Children(func() {
 		ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Wrap().Gap(10).Children(func() {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Icon(c, icoStarFill).Size(iconMd, iconMd).Shrink(0).TextColor(t.attention)
+			ui.Row(c).Gap(8).AlignItems(ui.Baseline).Children(func() {
 				ui.Text(c, a.t("favorites.title")).FontSize(t.text.base).FontWeight(600).TextColor(t.foreground).SingleLine()
 				numText(c, a.tf("favorites.summary", "count", formatInt(counts.total))).FontSize(t.text.xs).TextColor(t.muted).SingleLine()
 			})

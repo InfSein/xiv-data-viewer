@@ -656,7 +656,7 @@ func (a *App) renderQuestSummarySection(c *ui.Context, keyPrefix string, q *game
 			t := themeOf(c)
 			ui.Row(c).FillWidth().Padding(14, 0, 0, 0).Gap(8).AlignItems(ui.Center).
 				BorderWidth(hairline, 0, 0, 0).BorderColor(t.border).Children(func() {
-				ui.Spinner(c).FontSize(13).TextColor(t.primary).Label(a.t("quests.loading_text"))
+				ui.Spinner(c).FontSize(spinnerSizeMd).TextColor(t.primary).Label(a.t("quests.loading_text"))
 				ui.Text(c, a.t("quests.loading_text_desc")).FontSize(t.text.xs).TextColor(t.muted)
 			})
 		}
@@ -757,7 +757,7 @@ func (a *App) renderQuestCutscenesSection(c *ui.Context, keyPrefix string, q *ga
 	drawDetailSection(c, a.t("quests.cutscenes_title"), meta, nil, func() {
 		if loading {
 			ui.Row(c).FillWidth().Padding(4, 0).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Spinner(c).FontSize(13).TextColor(t.primary).Label(a.t("quests.loading_cutscenes"))
+				ui.Spinner(c).FontSize(spinnerSizeMd).TextColor(t.primary).Label(a.t("quests.loading_cutscenes"))
 				ui.Text(c, a.t("quests.loading_cutscenes")).FontSize(t.text.xs).TextColor(t.muted)
 			})
 			return

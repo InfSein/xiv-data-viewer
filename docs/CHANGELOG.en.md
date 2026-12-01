@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+## [3.0.2] - 2026-12-01
+
+### Changed
+- **Item Page Refinements**: Added category icons before item type names in both the list and detail views; replaced the top-right Copy Name button with inline icon-only copy buttons next to each localized name; moved and merged the NQ/HQ switcher with the quality tag inside the detail header; removed the "Retainer" filter chip, renamed the fallback acquisition source to "Other", and aligned card widths on incomplete last rows in item detail grids.
+- **Cleaner Visual Hierarchy**: Removed nested bordered boxes and redundant summary cards across Changelog, Settings, Music, and Version Diff, trimmed duplicate badges and decorative dots in AI Assistant, Triple Triad, Mounts, and Actions, and standardized right-aligned table numbers.
+- **Clearer Multilingual Copy**: Trimmed verbose helper text and technical jargon across Setup, Settings, Terminology Translator, AI Assistant, and Full-Text Search, unified terminology across all views, and fixed missing localization on several error messages and Japanese terms.
+
+### Fixed
+- **Refresh & Full-Text Search Icons**: Fixed the off-center and bottom-clipped refresh/reset-view icon across the app so it matches the rest of the icon set, and fixed minor bottom-right clipping on the active Full-Text Search sidebar icon.
+
 ## [3.0.1] - 2026-12-01
 
 ### Added

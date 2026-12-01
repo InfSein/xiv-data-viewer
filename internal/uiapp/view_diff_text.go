@@ -38,13 +38,12 @@ func (a *App) renderTextDiffPartition(c *ui.Context) {
 		return
 	}
 
-	// 分区统计说明条（明确告知仅追踪变更与移除）
-	ui.Box(c).FillWidth().Padding(8, 16).BorderWidth(0, 0, hairline, 0).BorderColor(t.border).Children(func() {
-		kitBlock(c, ui.Row(c).FillWidth().Padding(8, 12).Gap(16).AlignItems(ui.Center).Wrap(), toneCard).Children(func() {
-			ui.Text(c, a.t("diff.text_partition_note")).FontSize(t.text.xs).FontWeight(500).TextColor(t.subdued)
-			drawCompactDiffStat(c, a.t("diff.change_modified"), formatInt(sum.ModifiedTexts), t.warningText)
-			drawCompactDiffStat(c, a.t("diff.change_removed"), "-"+formatInt(sum.RemovedTexts), t.dangerText)
-		})
+	// 分区统计说明行（无外框，与表头自然过渡）
+	ui.Row(c).FillWidth().Padding(8, 16).Gap(16).AlignItems(ui.Center).Wrap().
+		BorderWidth(0, 0, hairline, 0).BorderColor(t.border).Children(func() {
+		ui.Text(c, a.t("diff.text_partition_note")).FontSize(t.text.xs).TextColor(t.muted)
+		drawCompactDiffStat(c, a.t("diff.change_modified"), formatInt(sum.ModifiedTexts), t.warningText)
+		drawCompactDiffStat(c, a.t("diff.change_removed"), "-"+formatInt(sum.RemovedTexts), t.dangerText)
 	})
 
 	// 双列表头：来源表 | 类型 | 旧文本 | 新文本 | 操作

@@ -151,9 +151,9 @@ func TestDiffOnlineSnapshotManagerFlow(t *testing.T) {
 		t.Fatalf("无快照引导界面不符合预期: %v", tt.Texts())
 	}
 
-	// 2. 点击「打开快照下载中心」应自动拉取目录：同时识别国服 7.58 与国际服 7.58，但列表仅按统一版本号展示（不拆分国服/国际服）
-	if err := tt.Click("打开快照下载中心"); err != nil {
-		t.Fatalf("点击打开快照下载中心失败: %v", err)
+	// 2. 点击「下载历史快照」应自动拉取目录：同时识别国服 7.58 与国际服 7.58，但列表仅按统一版本号展示（不拆分国服/国际服）
+	if err := tt.Click("下载历史快照"); err != nil {
+		t.Fatalf("点击下载历史快照失败: %v", err)
 	}
 	if !app.snapMgrOpen || !tt.HasText("版本快照管理（GitHub）") || !tt.HasText("7.55") || !tt.HasText("当前客户端同版") {
 		t.Fatalf("快照管理弹窗状态异常: open=%v texts=%v", app.snapMgrOpen, tt.Texts())
@@ -390,12 +390,12 @@ func TestDiffOptimizationsAndLatestVersionBadgesUI(t *testing.T) {
 		t.Fatalf("物品页按最新版本新增筛选异常: total=%d texts=%v", app.itemRes.Total, tt.Texts())
 	}
 
-	// 2. 版本对比 -> 成就：直接按成就表格展示称号、达成条件与奖励道具
+	// 2. 版本对比 -> 成就：直接按成就表格展示称号、达成条件与奖励物品
 	app.tab = tabDiff
 	app.diffEntity = "achievement"
 	app.refreshDiff()
 	tt.Frame()
-	if !tt.HasText("《绝境征服者》") || !tt.HasText("通关最新绝境战") || !tt.HasText("奖励称号 / 道具") {
+	if !tt.HasText("《绝境征服者》") || !tt.HasText("通关最新绝境战") || !tt.HasText("奖励称号 / 物品") {
 		t.Fatalf("版本对比成就页未直接展示称号与达成条件表格: %v", tt.Texts())
 	}
 
@@ -403,7 +403,7 @@ func TestDiffOptimizationsAndLatestVersionBadgesUI(t *testing.T) {
 	app.diffEntity = "icon"
 	app.refreshDiff()
 	tt.Frame()
-	if !tt.HasText("无法进行图标对比") || !tt.HasText("不包含图标数据") {
+	if !tt.HasText("无法进行图标对比") || !tt.HasText("不含图标数据") {
 		t.Fatalf("仅 0a 版本进行图标对比时应提示无图标数据: %v", tt.Texts())
 	}
 

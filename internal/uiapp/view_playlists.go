@@ -648,7 +648,7 @@ func (a *App) finishPlaylistTrackLoad(
 
 	a.musicPlayer.SetLoop(a.playlistMode == config.PlaylistModeSingle)
 	if err := a.musicPlayer.PlayDetail(trackKey, detail, a.win); err != nil {
-		a.playlistNotice = err.Error()
+		a.playlistNotice = a.formatAudioPlayError(err)
 		a.playlistNoticeIsErr = true
 		return
 	}
@@ -1015,14 +1015,14 @@ func (a *App) renderPlaylistSidebarRow(c *ui.Context, pl config.MusicPlaylist, i
 
 		// 右侧排序与快捷操作按钮（上移 / 下移）
 		ui.Row(c).Gap(2).AlignItems(ui.Center).Shrink(0).Children(func() {
-			if kitIconButton(c, "pl-up-"+pl.ID, icoArrowUp, a.t("playlists.move_up")+" "+pl.Name, btnOpts{
+			if kitIconButton(c, "pl-up-"+pl.ID, icoArrowUp, a.tf("playlists.move_up_a11y", "name", pl.Name), btnOpts{
 				variant:  btnGhost,
 				size:     btnSizeXs,
 				disabled: idx <= 0,
 			}) {
 				a.movePlaylist(pl.ID, -1)
 			}
-			if kitIconButton(c, "pl-down-"+pl.ID, icoArrowDown, a.t("playlists.move_down")+" "+pl.Name, btnOpts{
+			if kitIconButton(c, "pl-down-"+pl.ID, icoArrowDown, a.tf("playlists.move_down_a11y", "name", pl.Name), btnOpts{
 				variant:  btnGhost,
 				size:     btnSizeXs,
 				disabled: idx >= total-1,
@@ -1207,7 +1207,7 @@ func (a *App) renderPlaylistControlDock(c *ui.Context, pl config.MusicPlaylist, 
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Grow(1).Shrink(1).MinWidth(180).Children(func() {
 				switch {
 				case isActivePl && a.playlistLoadingKey != "":
-					ui.Spinner(c).FontSize(13).TextColor(t.primary)
+					ui.Spinner(c).FontSize(spinnerSizeMd).TextColor(t.primary)
 					ui.Text(c, a.tf("playlists.dock_loading", "title", a.playlistLoadingTitle)).
 						FontSize(t.text.xs).FontWeight(500).TextColor(t.foreground).SingleLine().Grow(1).Shrink(1)
 				case isActivePl:
@@ -1437,14 +1437,14 @@ func (a *App) renderPlaylistTrackRow(c *ui.Context, pl config.MusicPlaylist, idx
 
 	row.Children(func() {
 		// 左侧点击播放区域
-		playArea := ui.ButtonBase(c.Key(rowKey + "-play")).Label(a.t("playlists.play_track") + " " + title).
+		playArea := ui.ButtonBase(c.Key(rowKey + "-play")).Label(a.tf("playlists.play_track_a11y", "name", title)).
 			Grow(1).Shrink(1).MinWidth(0).Gap(10).AlignItems(ui.Center).Cursor(ui.CursorPointer)
 		playArea.Children(func() {
 			// 序号或动态声波指示
 			ui.Box(c).Width(24).Center().Shrink(0).Children(func() {
 				switch {
 				case isLoading:
-					ui.Spinner(c).FontSize(12).TextColor(t.primary)
+					ui.Spinner(c).FontSize(spinnerSizeSm).TextColor(t.primary)
 				case isPlaying:
 					renderAudioPlaybackIndicatorKeyed(c, rowKey+"-ind", true)
 				case isCurrent:
@@ -1492,14 +1492,14 @@ func (a *App) renderPlaylistTrackRow(c *ui.Context, pl config.MusicPlaylist, idx
 
 		// 右侧曲目排序、跳转与移除按钮
 		ui.Row(c).Gap(2).AlignItems(ui.Center).Shrink(0).Children(func() {
-			if kitIconButton(c, rowKey+"-up", icoArrowUp, a.t("playlists.move_up")+" "+title, btnOpts{
+			if kitIconButton(c, rowKey+"-up", icoArrowUp, a.tf("playlists.move_up_a11y", "name", title), btnOpts{
 				variant:  btnGhost,
 				size:     btnSizeXs,
 				disabled: idx <= 0,
 			}) {
 				a.movePlaylistTrack(pl.ID, idx, -1)
 			}
-			if kitIconButton(c, rowKey+"-down", icoArrowDown, a.t("playlists.move_down")+" "+title, btnOpts{
+			if kitIconButton(c, rowKey+"-down", icoArrowDown, a.tf("playlists.move_down_a11y", "name", title), btnOpts{
 				variant:  btnGhost,
 				size:     btnSizeXs,
 				disabled: idx >= len(pl.Tracks)-1,
@@ -1507,14 +1507,14 @@ func (a *App) renderPlaylistTrackRow(c *ui.Context, pl config.MusicPlaylist, idx
 				a.movePlaylistTrack(pl.ID, idx, 1)
 			}
 			if entry != nil {
-				if kitIconButton(c, rowKey+"-open", icoExternalLink, a.t("playlists.open_track")+" "+title, btnOpts{
+				if kitIconButton(c, rowKey+"-open", icoExternalLink, a.tf("playlists.open_track_a11y", "name", title), btnOpts{
 					variant: btnGhost,
 					size:    btnSizeXs,
 				}) {
 					a.inspectMusicFromOtherTab(entry.Kind, entry.ID)
 				}
 			}
-			if kitIconButton(c, rowKey+"-rm", icoClose, a.t("playlists.remove_track")+" "+title, btnOpts{
+			if kitIconButton(c, rowKey+"-rm", icoClose, a.tf("playlists.remove_track_a11y", "name", title), btnOpts{
 				variant: btnGhost,
 				size:    btnSizeXs,
 			}) {

@@ -317,10 +317,10 @@ func (a *App) renderAISettingsSection(c *ui.Context) {
 		func() {
 			ui.Column(c).FillWidth().Padding(12, 16).Gap(10).Children(func() {
 				if a.aiConfigError != "" {
-					kitAlert(c, toneDanger, a.aiConfigError)
+					kitInlineNotice(c, toneDanger, a.aiConfigError)
 				}
 				if a.aiConfigNotice != "" {
-					kitAlert(c, toneSuccess, a.aiConfigNotice)
+					kitInlineNotice(c, toneSuccess, a.aiConfigNotice)
 				}
 				ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(8).Children(func() {
 					ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {

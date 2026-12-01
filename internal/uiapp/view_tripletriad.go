@@ -319,7 +319,6 @@ func (a *App) renderTripleTriadDetailWithOpts(c *ui.Context, opts tripleTriadDet
 			ui.Column(c).FillWidth().AlignItems(ui.Center).Padding(20, 24, 32, 24).Children(func() {
 				ui.Column(c).FillWidth().MaxWidth(880).Gap(18).Children(func() {
 					a.renderTripleTriadHero(c, card)
-					a.renderTripleTriadStatsSection(c, card)
 					a.renderTripleTriadLoreSection(c, card)
 					a.renderTripleTriadItemSection(c, opts.keyPrefix, card, onJumpItem)
 					a.renderTripleTriadAcquisitionSection(c, opts.keyPrefix, card, onJumpItem, onJumpQuest, onJumpDuty, onJumpAch)
@@ -366,16 +365,25 @@ func (a *App) renderTripleTriadHero(c *ui.Context, card *gamedata.TripleTriadCar
 				})
 			}
 
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Wrap().Children(func() {
-				drawPill(c, a.tf("tripletriad.rarity_val", "stars", fmt.Sprintf("%d", card.Rarity)), pillWarning)
-				if card.CardNumberLabel != "" {
-					drawPill(c, card.CardNumberLabel, pillNeutral)
+			// 纯文本元信息与稀缺标记，避免和下方属性条重复堆叠多枚胶囊
+			var metaParts []string
+			if card.Rarity > 0 {
+				metaParts = append(metaParts, a.tf("tripletriad.rarity_val", "stars", fmt.Sprintf("%d", card.Rarity)))
+			}
+			if card.CardTypeName != "" {
+				metaParts = append(metaParts, card.CardTypeName)
+			}
+			if card.SaleValue > 0 {
+				metaParts = append(metaParts, a.tf("tripletriad.mgp_val", "amount", formatInt(card.SaleValue)))
+			} else {
+				metaParts = append(metaParts, a.t("tripletriad.unsellable"))
+			}
+			ui.Row(c).Gap(8).AlignItems(ui.Center).Wrap().Children(func() {
+				if len(metaParts) > 0 {
+					numText(c, strings.Join(metaParts, " · ")).FontSize(t.text.xs).TextColor(t.subdued).Selectable()
 				}
 				if card.UIPriority > 0 {
 					drawPill(c, a.t("tripletriad.badge_ex"), pillAccent)
-				}
-				if card.CardTypeName != "" {
-					drawPill(c, card.CardTypeName, pillOutline)
 				}
 			})
 
@@ -394,7 +402,7 @@ func (a *App) renderTripleTriadCompass(c *ui.Context, card *gamedata.TripleTriad
 			col = t.primary
 		}
 		ui.Box(c).Size(24, 22).Center().Children(func() {
-			numText(c, valTxt).FontSize(t.text.base).FontWeight(700).TextColor(col).SingleLine()
+			numText(c, valTxt).FontSize(t.text.base).FontWeight(600).TextColor(col).SingleLine()
 		})
 	}
 
@@ -406,30 +414,6 @@ func (a *App) renderTripleTriadCompass(c *ui.Context, card *gamedata.TripleTriad
 				renderNum(card.Right)
 			})
 			renderNum(card.Bottom)
-		})
-	})
-}
-
-func (a *App) renderTripleTriadStatsSection(c *ui.Context, card *gamedata.TripleTriadCardEntry) {
-	numVal := fmt.Sprintf("#%d", card.ID)
-	if card.CardNumberLabel != "" {
-		numVal = card.CardNumberLabel
-	}
-	typeVal := a.t("tripletriad.type_none")
-	if card.CardTypeName != "" {
-		typeVal = card.CardTypeName
-	}
-	saleVal := a.t("tripletriad.unsellable")
-	if card.SaleValue > 0 {
-		saleVal = a.tf("tripletriad.mgp_val", "amount", formatInt(card.SaleValue))
-	}
-
-	drawDetailSection(c, a.t("tripletriad.section_stats"), "", nil, func() {
-		kitBlock(c, ui.Row(c).FillWidth().Clip(), toneCard).Children(func() {
-			drawMetricSplitCell(c, a.t("tripletriad.kpi_number"), numVal, false)
-			drawMetricSplitCell(c, a.t("tripletriad.kpi_rarity"), a.tf("tripletriad.rarity_val", "stars", fmt.Sprintf("%d", card.Rarity)), true)
-			drawMetricSplitCell(c, a.t("tripletriad.kpi_type"), typeVal, true)
-			drawMetricSplitCell(c, a.t("tripletriad.kpi_sale"), saleVal, true)
 		})
 	})
 }

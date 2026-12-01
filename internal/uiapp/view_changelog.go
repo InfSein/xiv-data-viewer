@@ -46,7 +46,7 @@ func (a *App) loadCurrentChangelog() (changelog.Document, bool) {
 	}
 	fsys := a.resolveChangelogFS()
 	if fsys == nil {
-		a.changelogErr = "changelog source not configured"
+		a.changelogErr = a.t("changelog.err_not_configured")
 		return changelog.Document{}, false
 	}
 	doc, err := changelog.LoadForLang(fsys, lang)
@@ -87,19 +87,19 @@ func (a *App) changelogCategoryLabel(kind changelog.CategoryKind) string {
 	}
 }
 
-// changelogCategoryHeaderColors 返回更新日志章节标题栏的语义浅底、细描边与文字色。
-func changelogCategoryHeaderColors(t uiTokens, kind changelog.CategoryKind) (bg, border, text ui.Color) {
+// changelogCategoryTitleColor 返回更新日志章节标题的语义文字色。
+func changelogCategoryTitleColor(t uiTokens, kind changelog.CategoryKind) ui.Color {
 	switch kind {
 	case changelog.CategoryAdded:
-		return t.successBg, t.successBorder, t.successText
+		return t.successText
 	case changelog.CategoryChanged:
-		return t.infoBg, t.infoBorder, t.infoText
+		return t.infoText
 	case changelog.CategoryFixed:
-		return t.warningBg, t.warningBorder, t.warningText
+		return t.warningText
 	case changelog.CategoryRemoved:
-		return t.dangerBg, t.dangerBorder, t.dangerText
+		return t.dangerText
 	default:
-		return t.card, t.border, t.subdued
+		return t.subdued
 	}
 }
 
@@ -368,22 +368,22 @@ func (a *App) renderChangelogReleaseCard(c *ui.Context, t uiTokens, rel changelo
 			return
 		}
 
-		// 版本正文区：章节标题使用带浅色语义底条的分组头，与下方缩进的中性圆点条目形成清晰层级
+		// 版本正文区：扁平语义小标题 + 清晰缩进列表，避免卡片内再套彩色横幅框
 		ui.Column(c).FillWidth().Padding(16, 18, 18, 18).Gap(18).Children(func() {
-			for _, sec := range rel.Sections {
-				ui.Column(c).FillWidth().Gap(10).Children(func() {
-					secBg, secBorder, secText := changelogCategoryHeaderColors(t, sec.Kind)
+			for i, sec := range rel.Sections {
+				col := ui.Column(c).FillWidth().Gap(10)
+				if i > 0 {
+					col.Padding(14, 0, 0, 0).BorderWidth(hairline, 0, 0, 0).BorderColor(t.border)
+				}
+				col.Children(func() {
+					secText := changelogCategoryTitleColor(t, sec.Kind)
 					heading := sec.Heading
 					if heading == "" {
 						heading = a.changelogCategoryLabel(sec.Kind)
 					}
-					ui.Row(c).FillWidth().Padding(6, 12).Radius(t.radius.md).
-						Background(secBg).Border(hairline, secBorder).
-						Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(8).Children(func() {
-						ui.Text(c, heading).FontSize(t.text.sm).TextColor(secText).SingleLine()
-					})
+					ui.Text(c, heading).FontSize(t.text.sm).FontWeight(600).TextColor(secText).SingleLine()
 
-					ui.Column(c).FillWidth().Padding(0, 6, 0, 10).Gap(10).Children(func() {
+					ui.Column(c).FillWidth().Padding(0, 4, 0, 4).Gap(10).Children(func() {
 						for _, item := range sec.Items {
 							renderChangelogItem(c, t, item)
 						}

@@ -49,7 +49,7 @@ func (a *App) formatActionDuration(d100ms int, isCast bool) string {
 		if isCast {
 			return a.t("actions.cast_instant")
 		}
-		return "-"
+		return emptyPlaceholder
 	}
 	var num string
 	if d100ms%10 == 0 {
@@ -62,7 +62,7 @@ func (a *App) formatActionDuration(d100ms int, isCast bool) string {
 
 func (a *App) formatActionRange(act *gamedata.JobActionEntry) string {
 	if act == nil || act.Source == "craft" {
-		return "-"
+		return emptyPlaceholder
 	}
 	if act.EffectiveRange <= 0 {
 		return a.t("actions.range_self")
@@ -72,7 +72,7 @@ func (a *App) formatActionRange(act *gamedata.JobActionEntry) string {
 
 func (a *App) formatActionRadius(act *gamedata.JobActionEntry) string {
 	if act == nil || act.Source == "craft" {
-		return "-"
+		return emptyPlaceholder
 	}
 	if act.EffectRange <= 0 {
 		return a.t("actions.radius_single")
@@ -978,7 +978,7 @@ func (a *App) renderActionDetailWithOpts(c *ui.Context, opts actionDetailPaneOpt
 					}
 					ui.Column(c).Gap(4).Grow(1).Shrink(1).MinWidth(0).Children(func() {
 						ui.Row(c).Gap(6).AlignItems(ui.Baseline).Wrap().Children(func() {
-							ui.Text(c, displayAct.NameCn).FontSize(t.text.xl).FontWeight(600).LetterSpacing(-0.2).TextColor(t.foreground).Selectable()
+							ui.Text(c, displayAct.NameCn).FontSize(t.text.xl).FontWeight(600).LetterSpacing(-0.3).TextColor(t.foreground).Selectable()
 							if a.isNewAction(displayAct.ID) {
 								a.drawLatestBadge(c)
 							}
@@ -990,26 +990,33 @@ func (a *App) renderActionDetailWithOpts(c *ui.Context, opts actionDetailPaneOpt
 								}
 							})
 						}
-						ui.Row(c).Gap(4).Wrap().AlignItems(ui.Center).Children(func() {
-							if displayAct.CategoryName != "" {
-								drawPill(c, displayAct.CategoryName, pillNeutral)
-							}
-							if displayAct.Level > 0 {
-								drawPill(c, a.tf("actions.level_badge", "lv", strconv.Itoa(displayAct.Level)), pillOutline)
-							}
-							if displayAct.IsPvP {
-								drawPill(c, a.t("actions.badge_pvp"), pillWarning)
-							}
-							if displayAct.IsRoleAction {
-								drawPill(c, a.t("actions.badge_role"), pillAccent)
-							}
-							if displayAct.IsDerived {
-								drawPill(c, a.t("actions.badge_derived"), pillOutline)
-							}
-							if displayAct.IsSpecialist {
-								drawPill(c, a.t("actions.badge_specialist"), pillPositive)
-							}
-						})
+						var metaParts []string
+						if displayAct.CategoryName != "" {
+							metaParts = append(metaParts, displayAct.CategoryName)
+						}
+						if displayAct.Level > 0 {
+							metaParts = append(metaParts, a.tf("actions.level_badge", "lv", strconv.Itoa(displayAct.Level)))
+						}
+						hasPills := displayAct.IsPvP || displayAct.IsRoleAction || displayAct.IsDerived || displayAct.IsSpecialist
+						if len(metaParts) > 0 || hasPills {
+							ui.Row(c).Gap(6).Wrap().AlignItems(ui.Center).Children(func() {
+								if len(metaParts) > 0 {
+									numText(c, strings.Join(metaParts, " · ")).FontSize(t.text.xs).TextColor(t.subdued).Selectable()
+								}
+								if displayAct.IsPvP {
+									drawPill(c, a.t("actions.badge_pvp"), pillWarning)
+								}
+								if displayAct.IsRoleAction {
+									drawPill(c, a.t("actions.badge_role"), pillAccent)
+								}
+								if displayAct.IsDerived {
+									drawPill(c, a.t("actions.badge_derived"), pillOutline)
+								}
+								if displayAct.IsSpecialist {
+									drawPill(c, a.t("actions.badge_specialist"), pillPositive)
+								}
+							})
+						}
 					})
 				})
 
@@ -1190,7 +1197,7 @@ func (a *App) renderTraitDetailContent(c *ui.Context, keyPrefix string, tr *game
 					})
 				}
 				ui.Column(c).Gap(4).Grow(1).Shrink(1).MinWidth(0).Children(func() {
-					ui.Text(c, tr.NameCn).FontSize(t.text.xl).FontWeight(600).TextColor(t.foreground).Selectable()
+					ui.Text(c, tr.NameCn).FontSize(t.text.xl).FontWeight(600).LetterSpacing(-0.3).TextColor(t.foreground).Selectable()
 					if secLines := a.secondaryDataLines(tr.NameCn, tr.NameJa, tr.NameEn); len(secLines) > 0 {
 						ui.Column(c).Gap(1).Children(func() {
 							for _, sec := range secLines {

@@ -317,13 +317,12 @@ func (a *App) renderAssistantHeader(c *ui.Context) {
 		BorderWidth(0, 0, hairline, 0).BorderColor(t.border).Children(func() {
 		ui.Row(c).Gap(10).AlignItems(ui.Center).Grow(1).Shrink(1).Children(func() {
 			ui.Text(c, a.t("assistant.title")).FontSize(t.text.base).FontWeight(600).TextColor(t.foreground).SingleLine()
-			drawPill(c, a.t("assistant.tools_ready_badge"), pillPositive)
 		})
 
 		ui.Row(c).Gap(8).AlignItems(ui.Center).Shrink(0).Children(func() {
 			if a.isAIConfigured() {
 				drawPill(c, a.cfg.AI.Model, pillNeutral)
-			} else {
+			} else if len(a.assistMessages) > 0 {
 				if kitButton(c, "assist-go-settings", a.t("settings.ai_go_configure"), btnOpts{variant: btnOutline, size: btnSizeSm, icon: icoSettings}) {
 					a.navigateTab(tabSettings)
 				}
@@ -343,10 +342,8 @@ func (a *App) renderAssistantHeader(c *ui.Context) {
 func (a *App) renderAssistantEmptyState(c *ui.Context) {
 	t := themeOf(c)
 	ui.Column(c).FillWidth().Padding(32, 0, 12, 0).Gap(20).AlignItems(ui.Center).Children(func() {
-		ui.Column(c).AlignItems(ui.Center).Gap(8).MaxWidth(560).Children(func() {
-			ui.Box(c).Size(40, 40).Radius(t.radius.xl).Background(t.accentSoft).Border(hairline, t.accentBorder).Center().Children(func() {
-				ui.Icon(c, icoAssistant).Size(20, 20).TextColor(t.primary)
-			})
+		ui.Column(c).AlignItems(ui.Center).Gap(8).MaxWidth(520).Children(func() {
+			ui.Icon(c, icoAssistant).Size(24, 24).TextColor(t.muted)
 			ui.Text(c, a.t("assistant.empty_title")).FontSize(t.text.xl).FontWeight(600).TextColor(t.foreground).TextAlign(ui.Center)
 			ui.Text(c, a.t("assistant.empty_desc")).FontSize(t.text.sm).LineHeight(lineProse).TextColor(t.muted).TextAlign(ui.Center)
 		})
@@ -354,7 +351,7 @@ func (a *App) renderAssistantEmptyState(c *ui.Context) {
 		if !a.isAIConfigured() {
 			kitBlock(c, ui.Row(c).FillWidth().MaxWidth(640).Padding(10, 14).Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(12), toneWarning).Children(func() {
 				ui.Text(c, a.t("assistant.ai_unconfigured")).FontSize(t.text.xs).Grow(1).Shrink(1)
-				if kitButton(c, "assist-empty-cfg-btn", a.t("settings.ai_go_configure"), btnOpts{variant: btnOutline, size: btnSizeXs}) {
+				if kitButton(c, "assist-empty-cfg-btn", a.t("settings.ai_go_configure"), btnOpts{variant: btnOutline, size: btnSizeXs, icon: icoSettings}) {
 					a.navigateTab(tabSettings)
 				}
 			})
@@ -409,11 +406,11 @@ func (a *App) renderAssistantMessage(c *ui.Context, idx int, msg *assistantMessa
 			ui.Row(c).Gap(7).AlignItems(ui.Center).Children(func() {
 				ui.Icon(c, icoAssistant).Size(iconSm, iconSm).TextColor(t.primary)
 				ui.Text(c, a.t("assistant.role_assistant")).FontSize(t.text.xs).FontWeight(600).TextColor(t.foreground).SingleLine()
-				if msg.Model != "" {
+				if msg.Model != "" && msg.Model != a.cfg.AI.Model {
 					ui.Text(c, msg.Model).FontSize(t.text.micro).TextColor(t.muted).SingleLine()
 				}
 				if msg.Streaming {
-					ui.Spinner(c).FontSize(iconXs).TextColor(t.primary)
+					ui.Spinner(c).FontSize(spinnerSizeSm).TextColor(t.primary)
 				}
 			})
 

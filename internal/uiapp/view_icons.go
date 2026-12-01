@@ -768,7 +768,7 @@ func (a *App) renderIconInspectorPane(c *ui.Context) {
 								a.drawLatestBadge(c)
 							}
 							if a.iconInspectorHR1 {
-								drawPill(c, "HD _hr1", pillAccent)
+								drawPill(c, "HD", pillAccent)
 							} else {
 								drawPill(c, "PNG", pillNeutral)
 							}
@@ -800,10 +800,10 @@ func (a *App) renderIconInspectorPane(c *ui.Context) {
 				})
 
 				// 贴图与文件路径元数据
-				dimText := "--"
-				fmtText := "--"
-				mipText := "--"
-				rawSizeText := "--"
+				dimText := emptyPlaceholder
+				fmtText := emptyPlaceholder
+				mipText := emptyPlaceholder
+				rawSizeText := emptyPlaceholder
 				if prev != nil {
 					if prev.hdr.Width > 0 && prev.hdr.Height > 0 {
 						dimText = fmt.Sprintf("%d × %d", prev.hdr.Width, prev.hdr.Height)
@@ -972,7 +972,7 @@ func (a *App) exportSingleIconPNG(iconID int, variant string, hr1 bool) {
 		return
 	}
 	if len(raw) == 0 {
-		a.iconSingleExportMsg = a.tf("icons.export_single_err", "err", "empty texture data")
+		a.iconSingleExportMsg = a.tf("icons.export_single_err", "err", a.t("icons.err_empty_texture"))
 		a.iconSingleExportIsErr = true
 		return
 	}
@@ -1623,7 +1623,7 @@ func (a *App) renderIconLightboxModal(c *ui.Context) {
 					numText(c, a.iconLightboxTitle).FontSize(t.text.base).FontWeight(600).TextColor(t.foreground)
 					if detail != nil {
 						if a.iconLightboxHR1 {
-							drawPill(c, "HD _hr1", pillAccent)
+							drawPill(c, "HD", pillAccent)
 						} else {
 							drawPill(c, "PNG", pillNeutral)
 						}
@@ -1642,9 +1642,9 @@ func (a *App) renderIconLightboxModal(c *ui.Context) {
 			}
 		})
 
-		// 大图展示区
-		ui.Box(c).FillWidth().Padding(16, 20).Background(t.card).Center().Children(func() {
-			ui.Box(c).FillWidth().Height(260).Radius(t.radius.lg).Background(t.background).
+		// 大图展示区（直接置于弹窗内，避免弹窗→灰底→带框白盒的三层嵌套）
+		ui.Box(c).FillWidth().Padding(16, 20).Center().Children(func() {
+			ui.Box(c).FillWidth().Height(260).Radius(t.radius.lg).Background(t.card).
 				Border(hairline, t.border).Center().Padding(16).Clip().Children(func() {
 				switch {
 				case prev != nil && prev.bmp != nil:

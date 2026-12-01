@@ -103,9 +103,10 @@ func (a *App) renderIconDiffPartition(c *ui.Context) {
 
 	ui.Scroll(c.Key("diff-icon-scroll")).TrackScroll(&a.diffScroll).Grow(1).Shrink(1).Children(func() {
 		ui.Column(c).FillWidth().Padding(14, 16).Gap(16).Children(func() {
-			// 分区概览统计横幅
-			kitBlock(c, ui.Row(c).FillWidth().Padding(10, 14).Gap(16).AlignItems(ui.Center).Wrap(), toneCard).Children(func() {
-				ui.Text(c, a.t("diff.icon_partition_note")).FontSize(t.text.xs).FontWeight(500).TextColor(t.subdued)
+			// 分区概览汇总行（直接平铺文本与数字，避免顶部再套灰色横幅卡片）
+			ui.Row(c).FillWidth().Padding(0, 0, 10, 0).Gap(16).AlignItems(ui.Center).Wrap().
+				BorderWidth(0, 0, hairline, 0).BorderColor(t.border).Children(func() {
+				ui.Text(c, a.t("diff.icon_partition_note")).FontSize(t.text.xs).TextColor(t.muted)
 				drawCompactDiffStat(c, a.t("diff.change_modified"), formatInt(sum.ModifiedIcons), t.warningText)
 				drawCompactDiffStat(c, a.t("diff.change_added"), "+"+formatInt(sum.AddedIcons), t.successText)
 				drawCompactDiffStat(c, a.t("diff.change_removed"), "-"+formatInt(sum.RemovedIcons), t.dangerText)
@@ -181,10 +182,9 @@ func (a *App) renderModifiedIconDiffCard(c *ui.Context, entry backup.DiffItemEnt
 			})
 
 			ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(6).Children(func() {
-				// 旧图标框
+				// 旧图标槽（仅用轻语义底色区分，不再在卡片内再画嵌套边框）
 				ui.Column(c).Gap(3).AlignItems(ui.Center).Children(func() {
-					ui.Box(c).Size(52, 52).Radius(t.radius.md).Background(t.delBg).
-						Border(hairline, t.dangerBorder).Center().Clip().Children(func() {
+					ui.Box(c).Size(52, 52).Radius(t.radius.md).Background(t.delBg).Center().Clip().Children(func() {
 						if oldBmp != nil {
 							ui.Image(c, oldBmp).Size(44, 44).Fit(ui.Contain)
 						} else {
@@ -196,10 +196,9 @@ func (a *App) renderModifiedIconDiffCard(c *ui.Context, entry backup.DiffItemEnt
 
 				ui.Icon(c, icoArrowRight).Size(14, 14).TextColor(t.muted)
 
-				// 新图标框
+				// 新图标槽
 				ui.Column(c).Gap(3).AlignItems(ui.Center).Children(func() {
-					ui.Box(c).Size(52, 52).Radius(t.radius.md).Background(t.insBg).
-						Border(hairline, t.successBorder).Center().Clip().Children(func() {
+					ui.Box(c).Size(52, 52).Radius(t.radius.md).Background(t.insBg).Center().Clip().Children(func() {
 						if newBmp != nil {
 							ui.Image(c, newBmp).Size(44, 44).Fit(ui.Contain)
 						} else {

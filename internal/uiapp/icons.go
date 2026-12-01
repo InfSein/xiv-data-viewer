@@ -181,3 +181,20 @@ func (a *App) drawGameIcon(c *ui.Context, iconID int, isHQ bool, size float32, r
 		})
 	}
 }
+
+// drawInlineGameIcon 绘制嵌入文字行内的紧凑游戏图标（如物品类型图标），无外边框以便与小字号文本自然对齐。
+func (a *App) drawInlineGameIcon(c *ui.Context, iconID int, size float32, radius float32) {
+	if iconID <= 0 {
+		return
+	}
+	t := themeOf(c)
+	bmp := a.bitmaps.GetIcon(a.service, a.win, iconID, false)
+	box := ui.Box(c).Size(size, size).Shrink(0).Radius(radius).Clip().Center()
+	if bmp != nil {
+		box.Children(func() {
+			ui.Image(c, bmp).Size(size, size).Fit(ui.Contain)
+		})
+	} else {
+		box.Background(t.card)
+	}
+}

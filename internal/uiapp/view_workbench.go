@@ -26,7 +26,6 @@ func (a *App) itemScopeFilters() []itemScopeDef {
 		{mode: "gatherable", label: a.t("items.scope_gatherable")},
 		{mode: "gil_shop", label: a.t("items.scope_gil_shop")},
 		{mode: "special_shop", label: a.t("items.scope_special_shop")},
-		{mode: "retainer_venture", label: a.t("items.scope_retainer_venture")},
 		{mode: "collectable_turnin", label: a.t("items.scope_collectable_turnin")},
 		{mode: "equipment", label: a.t("items.scope_equipment")},
 		{mode: "consumable", label: a.t("items.scope_consumable")},
@@ -232,7 +231,7 @@ func (a *App) renderGlobalMiniPlayer(c *ui.Context, snap musicPlayerSnapshot, ki
 		}
 		ui.Text(c, title).FontSize(t.text.xs).FontWeight(500).TextColor(fg).MaxWidth(200).SingleLine()
 		if isLoading {
-			ui.Spinner(c).FontSize(12).TextColor(t.primary)
+			ui.Spinner(c).FontSize(spinnerSizeSm).TextColor(t.primary)
 		} else {
 			renderAudioPlaybackIndicator(c, snap.Playing)
 		}
@@ -1225,7 +1224,7 @@ func (a *App) renderSidebar(c *ui.Context) {
 						stBtn.Background(t.tint(1.25))
 					}
 					stBtn.Children(func() {
-						drawStatusDot(c, t.success)
+						ui.Icon(c, icoClock).Size(iconXs, iconXs).Shrink(0).TextColor(t.muted)
 						numText(c, "ET "+et.Formatted).FontSize(t.text.micro).FontWeight(500).TextColor(t.muted).SingleLine()
 					})
 					if stBtn.Clicked() {
@@ -1273,10 +1272,7 @@ func (a *App) renderSidebarAppRestartCard(c *ui.Context) {
 	card := kitBlock(c, ui.Column(c.Key("sb-app-restart-card")).FillWidth().Padding(10).Gap(8), toneInfo)
 	card.Children(func() {
 		ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(6).Children(func() {
-			ui.Row(c).Gap(6).AlignItems(ui.Center).Grow(1).Shrink(1).MinWidth(0).Children(func() {
-				drawStatusDot(c, t.primary)
-				ui.Text(c, a.t("update.sidebar_ready_title")).FontSize(t.text.xs).FontWeight(600).TextColor(t.foreground).SingleLine().Grow(1).Shrink(1)
-			})
+			ui.Text(c, a.t("update.sidebar_ready_title")).FontSize(t.text.xs).FontWeight(600).TextColor(t.foreground).SingleLine().Grow(1).Shrink(1)
 			if ver := formatAppVersionTag(a.updateReadyVer); ver != "" {
 				numText(c, ver).FontSize(t.text.micro).FontWeight(500).TextColor(t.infoText).SingleLine().Shrink(0)
 			}
@@ -1503,7 +1499,12 @@ func (a *App) renderItemListRow(c *ui.Context, key string, item gamedata.ItemSum
 			})
 			ui.Row(c).FillWidth().Justify(ui.SpaceBetween).AlignItems(ui.Center).Gap(8).Children(func() {
 				sub := nonEmptyStr(item.CategoryName, a.t("common.other"))
-				ui.Text(c, sub).FontSize(t.text.xs).TextColor(t.muted).SingleLine().Grow(1).Shrink(1)
+				ui.Row(c).Gap(4).AlignItems(ui.Center).Grow(1).Shrink(1).MinWidth(0).Children(func() {
+					if item.CategoryIconID > 0 {
+						a.drawInlineGameIcon(c, item.CategoryIconID, 14, t.radius.xs)
+					}
+					ui.Text(c, sub).FontSize(t.text.xs).TextColor(t.muted).SingleLine().Grow(1).Shrink(1)
+				})
 
 				metaParts := buildItemRowMeta(item)
 				numText(c, metaParts).FontSize(t.text.micro).TextColor(t.muted).SingleLine().Shrink(0)

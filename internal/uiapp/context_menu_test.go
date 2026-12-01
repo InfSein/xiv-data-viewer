@@ -294,19 +294,19 @@ func TestContextMenuUIInteractionAcrossPages(t *testing.T) {
 	app.mode = modeReady
 	tt := ui.NewTester(app.View, 1366, 768)
 
-	// 1. 物品页：右键打开菜单 -> 验证菜单项 -> 点击复制道具名
+	// 1. 物品页：右键打开菜单 -> 验证菜单项 -> 点击复制物品名
 	itemRect, ok := tt.Find("黄金灵砂")
 	if !ok {
 		t.Fatalf("未找到物品列表行「黄金灵砂」")
 	}
 	tt.RightClickAt(itemRect.X+20, itemRect.Y+itemRect.H/2)
-	for _, want := range []string{"复制道具名", "复制……", "加入收藏", "在灰机维基中打开", "打开于……"} {
+	for _, want := range []string{"复制物品名", "复制...", "加入收藏", "在灰机维基中打开", "打开于..."} {
 		if !tt.HasText(want) {
 			t.Fatalf("物品右键菜单缺少「%s」，当前文本: %v", want, tt.Texts())
 		}
 	}
-	if err := tt.Click("复制道具名"); err != nil {
-		t.Fatalf("点击复制道具名失败: %v", err)
+	if err := tt.Click("复制物品名"); err != nil {
+		t.Fatalf("点击复制物品名失败: %v", err)
 	}
 	if got := tt.Clipboard(); got != "黄金灵砂" {
 		t.Fatalf("剪贴板内容应为「黄金灵砂」，实际: %q", got)

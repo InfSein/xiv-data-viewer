@@ -1,6 +1,7 @@
 package uiapp
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -279,10 +280,23 @@ func (a *App) startMusicSlotPlayback(slot *musicAudioSlot, m *gamedata.MusicEntr
 	// 从音乐详情页主动播放单曲时退出列表队列，并恢复单曲试听循环偏好
 	a.clearActivePlaylistSession(true)
 	if err := a.musicPlayer.PlayDetail(m.Key, slot.detail, a.win); err != nil {
-		slot.err = err.Error()
+		slot.err = a.formatAudioPlayError(err)
 		return
 	}
 	slot.seekPos = 0
+}
+
+func (a *App) formatAudioPlayError(err error) string {
+	if err == nil {
+		return ""
+	}
+	if errors.Is(err, errAudioTrackUnplayable) {
+		return a.t("music.err_track_unplayable")
+	}
+	if errors.Is(err, errAudioStreamDecode) {
+		return a.t("music.err_stream_decode")
+	}
+	return err.Error()
 }
 
 func (a *App) locateMusicInList(kind string, id int) {
@@ -350,7 +364,7 @@ func (a *App) exportMusicSlotAudio(slot *musicAudioSlot, entry *gamedata.MusicEn
 		}
 		data = slot.detail.OggData
 		ext = "ogg"
-		filterName = "Ogg Vorbis"
+		filterName = a.t("music.filter_ogg")
 		title = a.t("music.save_ogg_title")
 	} else {
 		if len(slot.detail.RawSCD) == 0 {
@@ -358,7 +372,7 @@ func (a *App) exportMusicSlotAudio(slot *musicAudioSlot, entry *gamedata.MusicEn
 		}
 		data = slot.detail.RawSCD
 		ext = "scd"
-		filterName = "FFXIV SCD Audio"
+		filterName = a.t("music.filter_scd")
 		title = a.t("music.save_scd_title")
 	}
 
@@ -602,7 +616,7 @@ func (a *App) renderMusicListRow(c *ui.Context, key string, m gamedata.MusicEntr
 						ui.Icon(c, icoStarFill).Size(11, 11).TextColor(t.attention)
 					}
 					if isPlaying {
-						drawStatusDot(c, t.primary)
+						renderAudioPlaybackIndicatorKeyed(c, key+"-playing", true)
 					}
 					numText(c, fmt.Sprintf("#%d", m.ID)).FontSize(t.text.micro).TextColor(t.muted).SingleLine()
 				})
@@ -908,7 +922,7 @@ func (a *App) renderMusicPlayerSection(c *ui.Context, keyPrefix string, slot *mu
 			})
 
 			if audioReady && !slot.detail.Playable {
-				kitAlert(c, toneInfo, a.tf("music.audio_unsupported", "format", slot.detail.FormatName))
+				kitInlineNotice(c, toneInfo, a.tf("music.audio_unsupported", "format", slot.detail.FormatName))
 			} else {
 				maxSec := 1.0
 				if isCurrentTrack && snap.Duration > 0 {
@@ -1017,7 +1031,7 @@ func (a *App) renderMusicPlayerSection(c *ui.Context, keyPrefix string, slot *mu
 				if slot.exportIsErr {
 					tone = toneDanger
 				}
-				kitAlert(c, tone, slot.exportMsg)
+				kitInlineNotice(c, tone, slot.exportMsg)
 			}
 		})
 	})
@@ -1208,7 +1222,7 @@ func (a *App) renderMusicQuestsSection(c *ui.Context, keyPrefix string, slot *mu
 	if loading {
 		drawDetailSection(c, a.t("music.quests_title_loading"), "", nil, func() {
 			ui.Row(c).FillWidth().Padding(4, 0).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Spinner(c).FontSize(13).TextColor(t.primary).Label(a.t("music.quests_loading"))
+				ui.Spinner(c).FontSize(spinnerSizeMd).TextColor(t.primary).Label(a.t("music.quests_loading"))
 				ui.Text(c, a.t("music.quests_loading")).FontSize(t.text.xs).TextColor(t.muted)
 			})
 		})

@@ -2,6 +2,7 @@ package uiapp
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"sync"
 	"time"
@@ -10,6 +11,11 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/audio"
 	_ "github.com/egoist/mygo/audio/vorbis"
+)
+
+var (
+	errAudioTrackUnplayable = errors.New("audio track unplayable")
+	errAudioStreamDecode    = errors.New("audio stream decode panic")
 )
 
 // musicPlayerSnapshot 为界面渲染提供无锁只读的音频播放状态快照。
@@ -71,7 +77,7 @@ func safeOpenOggStream(oggData []byte) (player *audio.Player, err error) {
 	defer func() {
 		if r := recover(); r != nil {
 			player = nil
-			err = fmt.Errorf("音频流解码异常: %v", r)
+			err = fmt.Errorf("%w: %v", errAudioStreamDecode, r)
 		}
 	}()
 	return audio.OpenStream(bytes.NewReader(oggData))
@@ -112,7 +118,7 @@ func (mp *musicPlayer) effectiveVolumeLocked() float64 {
 // PlayDetail 加载并从头播放指定曲目的 Ogg Vorbis 音频流。
 func (mp *musicPlayer) PlayDetail(trackKey string, detail *gamedata.MusicAudioDetail, win *mygo.Window) error {
 	if mp == nil || detail == nil || !detail.Playable || len(detail.OggData) == 0 {
-		return fmt.Errorf("当前音轨不支持解码播放")
+		return errAudioTrackUnplayable
 	}
 
 	mp.mu.Lock()

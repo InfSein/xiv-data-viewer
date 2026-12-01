@@ -654,15 +654,11 @@ func (a *App) renderModelViewportCanvas(c *ui.Context, key string, isModal bool,
 	}
 	loading := mv.loading
 	loadErr := mv.loadErr
-	scene := mv.scene
 	darkStudio := mv.effectiveDarkLocked()
 	dragging := mv.dragging
 	mv.mu.Unlock()
 
-	bgCol := ui.RGB(238, 241, 246)
-	if darkStudio {
-		bgCol = ui.RGB(28, 32, 40)
-	}
+	bgCol, pillBg, pillFg := studioColors(darkStudio)
 
 	cursor := ui.CursorGrab
 	if dragging {
@@ -768,7 +764,7 @@ func (a *App) renderModelViewportCanvas(c *ui.Context, key string, isModal bool,
 			ui.Image(c, bmp).Fill().Fit(ui.Cover)
 		} else if loading {
 			ui.Column(c).Fill().Center().Gap(8).Children(func() {
-				ui.Spinner(c).FontSize(20).TextColor(t.primary).Label(a.t("model3d.loading"))
+				ui.Spinner(c).FontSize(spinnerSizeLg).TextColor(t.primary).Label(a.t("model3d.loading"))
 				ui.Text(c, a.t("model3d.loading")).FontSize(t.text.xs).TextColor(t.muted)
 			})
 		} else if loadErr != "" {
@@ -786,12 +782,6 @@ func (a *App) renderModelViewportCanvas(c *ui.Context, key string, isModal bool,
 		}
 
 		// 底部极简悬浮交互提示条与加载微指示
-		pillBg := ui.RGBA(255, 255, 255, 210)
-		pillFg := ui.RGB(52, 60, 74)
-		if darkStudio {
-			pillBg = ui.RGBA(18, 21, 28, 200)
-			pillFg = ui.RGB(205, 213, 225)
-		}
 		ui.Row(c).Absolute().Left(10).Bottom(10).Padding(4, 9).Radius(t.radius.md).
 			Background(pillBg).Gap(6).AlignItems(ui.Center).PassThrough().Children(func() {
 			ui.Text(c, a.t("model3d.controls_hint")).FontSize(t.text.micro).TextColor(pillFg).SingleLine()
@@ -800,14 +790,8 @@ func (a *App) renderModelViewportCanvas(c *ui.Context, key string, isModal bool,
 		if loading && bmp != nil {
 			ui.Row(c).Absolute().Right(10).Top(10).Padding(4, 9).Radius(t.radius.md).
 				Background(pillBg).Gap(6).AlignItems(ui.Center).PassThrough().Children(func() {
-				ui.Spinner(c).FontSize(12).TextColor(t.primary).Label(a.t("model3d.loading"))
+				ui.Spinner(c).FontSize(spinnerSizeSm).TextColor(t.primary).Label(a.t("model3d.loading"))
 				ui.Text(c, a.t("model3d.loading")).FontSize(t.text.micro).TextColor(pillFg).SingleLine()
-			})
-		} else if scene != nil && scene.TotalTris > 0 {
-			ui.Row(c).Absolute().Right(10).Bottom(10).Padding(4, 8).Radius(t.radius.md).
-				Background(pillBg).AlignItems(ui.Center).PassThrough().Children(func() {
-				numText(c, a.tf("model3d.tris_badge", "count", formatInt(scene.TotalTris))).
-					FontSize(t.text.micro).TextColor(pillFg).SingleLine()
 			})
 		}
 	})
@@ -839,7 +823,7 @@ func (a *App) renderModelDyeBar(c *ui.Context, keyPrefix string, dyeCount int) {
 		if rgb, ok := stainColorMap[id]; ok && id > 0 {
 			col = ui.RGB(uint8((rgb>>16)&0xFF), uint8((rgb>>8)&0xFF), uint8(rgb&0xFF))
 		}
-		ui.Box(c).Size(16, 16).Radius(4).Background(col).Border(hairline, t.border).Shrink(0)
+		ui.Box(c).Size(16, 16).Radius(t.radius.sm).Background(col).Border(hairline, t.border).Shrink(0)
 	}
 
 	ui.Row(c).FillWidth().Gap(10).Wrap().AlignItems(ui.Center).Children(func() {
@@ -1039,7 +1023,7 @@ func (a *App) renderCharacterConfigControls(c *ui.Context, keyPrefix string, ver
 					}
 					sw := ui.ButtonBase(c.Key(fmt.Sprintf("%s-%d", rowKey, idx))).
 						Label(fmt.Sprintf("%s %d", label, idx)).
-						Size(18, 18).Radius(4).
+						Size(18, 18).Radius(t.radius.sm).
 						Background(ui.RGB(rgba[0], rgba[1], rgba[2])).
 						Border(bdrW, bdr).Cursor(ui.CursorPointer)
 					if sw.Clicked() {
@@ -1092,7 +1076,7 @@ func (a *App) renderModelModal(c *ui.Context) {
 	}
 
 	t := themeOf(c)
-	showSidePanel := spec.CanTryOn || spec.DyeCount > 0
+	showSidePanel := (spec.CanTryOn && tryOn) || spec.DyeCount > 0
 	dialogW := float32(780)
 	if showSidePanel {
 		dialogW = 980
@@ -1190,17 +1174,6 @@ func (a *App) renderModelModal(c *ui.Context) {
 									ui.Text(c, notice).FontSize(t.text.micro).LineHeight(lineProse).TextColor(nCol)
 								}
 								a.renderCharacterConfigControls(c, "modal-m3d-char", true)
-							})
-						} else if spec.CanTryOn {
-							kitBlock(c, ui.Column(c).FillWidth().Padding(12, 14).Gap(8), toneCard).Children(func() {
-								ui.Text(c, a.t("model3d.tryon_promo_title")).FontSize(t.text.xs).FontWeight(600).TextColor(t.foreground)
-								ui.Text(c, a.t("model3d.tryon_promo_desc")).FontSize(t.text.xs).LineHeight(lineProse).TextColor(t.muted)
-								if kitButton(c, "modal-m3d-enter-tryon", a.t("model3d.mode_tryon"), btnOpts{variant: btnDefault, size: btnSizeSm, icon: icoUser}) {
-									mv.mu.Lock()
-									mv.tryOn = true
-									mv.mu.Unlock()
-									mv.reloadScene(true)
-								}
 							})
 						}
 					})
