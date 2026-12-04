@@ -7,6 +7,7 @@ import (
 
 	"github.com/InfSein/xiv-explorer/internal/backup"
 	"github.com/InfSein/xiv-explorer/internal/config"
+	"github.com/InfSein/xiv-explorer/internal/exporter"
 	"github.com/InfSein/xiv-explorer/internal/gamedata"
 	"github.com/egoist/mygo/ui"
 )
@@ -542,5 +543,99 @@ func TestActionAndTraitCardWidthsUniformAcrossIncompleteRows(t *testing.T) {
 		if b.H < 40 {
 			t.Fatalf("特性卡片 %q 高度异常: %.2f", label, b.H)
 		}
+	}
+}
+
+func TestActionsExportModalInteractionAndViewport(t *testing.T) {
+	dataDir := t.TempDir()
+	app := newZHApp(t, dataDir)
+	defer app.Close()
+
+	pldJob := gamedata.JobSkillGroup{
+		ID:            19,
+		NameCn:        "骑士",
+		NameEn:        "Paladin",
+		Abbreviation:  "PLD",
+		IconID:        62119,
+		RoleGroup:     gamedata.JobRoleTank,
+		HasPvP:        true,
+		PvEJobCount:   2,
+		PvERoleCount:  1,
+		PvETraitCount: 1,
+		PvPCount:      1,
+	}
+	actions := []gamedata.JobActionEntry{
+		{ID: 9, Source: "action", NameCn: "先锋剑", IconID: 158, ClassJobID: 19, CategoryName: "战技", Level: 1, RecastTime100ms: 25, EffectiveRange: 3, CastType: 1, Description: "物理攻击"},
+		{ID: 3538, Source: "action", NameCn: "沥血剑", IconID: 2506, ClassJobID: 19, CategoryName: "战技", Level: 54, RecastTime100ms: 25, EffectiveRange: 3, CastType: 1, Description: "强力攻击"},
+		{ID: 7531, Source: "action", NameCn: "铁壁", IconID: 801, ClassJobID: -1, IsRoleAction: true, CategoryName: "能力", Level: 8, RecastTime100ms: 900, Description: "减伤20%"},
+		{ID: 29054, Source: "action", NameCn: "神圣领域", IconID: 2508, ClassJobID: 19, IsPvP: true, CategoryName: "能力", RecastTime100ms: 300, EffectiveRange: 20, Description: "PvP 守护"},
+	}
+	actionByID := make(map[int]gamedata.JobActionEntry, len(actions))
+	for _, a := range actions {
+		actionByID[a.ID] = a
+	}
+	roster := &gamedata.JobSkillRoster{
+		Job:               pldJob,
+		PvEJobActions:     []int{9, 3538},
+		PvERoleActions:    []int{7531},
+		PvPGeneralActions: []int{29054},
+		PvETraits: []gamedata.JobTraitEntry{
+			{ID: 101, NameCn: "忠义之心", IconID: 5001, Level: 35, ClassJobID: 19, Description: "积累忠义值"},
+		},
+	}
+	store := &gamedata.Store{
+		PrimaryVersion: "2026.12.04",
+		JobSkillGroups: []gamedata.JobSkillGroup{pldJob},
+		JobRosterByID:  map[int]*gamedata.JobSkillRoster{19: roster},
+		Actions:        actions,
+		ActionByID:     actionByID,
+	}
+	svc := gamedata.NewService(store)
+	app.activateLangState(&langSessionCache{
+		service:           svc,
+		actionExporterSvc: exporter.NewActionService(svc),
+		status:            svc.GetSystemStatus(),
+	}, false)
+	app.mode = modeReady
+	app.tab = tabActions
+	app.selectedActionJobID = 19
+
+	tt := ui.NewTester(app.View, 1366, 768)
+	tt.Frame()
+
+	// 点击顶栏「导出」按钮打开技能导出弹窗
+	if err := tt.Click("导出"); err != nil {
+		t.Fatalf("点击技能导出按钮失败: %v", err)
+	}
+	if !app.actionExportOpen || app.actionExportFormat != exporter.ActionExportImage || app.actionExportMode != exporter.ActionExportPvE {
+		t.Fatalf("技能导出弹窗默认状态异常: open=%v fmt=%q mode=%q", app.actionExportOpen, app.actionExportFormat, app.actionExportMode)
+	}
+	if !tt.HasText("导出职业技能表") || !tt.HasText("完整长图：骑士_PLD_PvE_完整.png") || !tt.HasText("均匀切分：骑士_PLD_PvE_01.png（每张 ≤ 4 MB，保持技能完整）") {
+		t.Fatalf("图片导出预览文案异常: %v", tt.Texts())
+	}
+
+	// 切换至 Excel 格式：应展示 .xlsx 示例与「保存 Excel」按钮
+	if err := tt.Click("Excel 表格 (.xlsx)"); err != nil {
+		t.Fatalf("切换 Excel 格式失败: %v", err)
+	}
+	if app.actionExportFormat != exporter.ActionExportExcel || !tt.HasText("文件名示例：骑士_PLD_PvE_技能表.xlsx") || !tt.HasText("保存 Excel") {
+		t.Fatalf("Excel 格式弹窗展示异常: fmt=%q texts=%v", app.actionExportFormat, tt.Texts())
+	}
+
+	// 切换至「图片 + Excel」与 PvP 模式，并验证最小窗口 1024×640 下渲染无溢出报错
+	if err := tt.Click("图片 + Excel"); err != nil {
+		t.Fatalf("切换组合导出失败: %v", err)
+	}
+	if err := tt.Click("PvP 技能"); err != nil {
+		t.Fatalf("切换 PvP 模式失败: %v", err)
+	}
+	if app.actionExportMode != exporter.ActionExportPvP || !tt.HasText("完整长图：骑士_PLD_PvP_完整.png") || !tt.HasText("文件名示例：骑士_PLD_PvP_技能表.xlsx") {
+		t.Fatalf("PvP 组合导出预览异常: mode=%q texts=%v", app.actionExportMode, tt.Texts())
+	}
+
+	tt.SetSize(1024, 640)
+	tt.Frame()
+	if !tt.HasText("导出到目录") || !tt.HasText("打包为 ZIP") {
+		t.Fatalf("1024×640 下导出弹窗底部按钮缺失: %v", tt.Texts())
 	}
 }

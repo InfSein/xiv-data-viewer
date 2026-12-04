@@ -383,26 +383,36 @@ func (a *App) renderActionGridPane(c *ui.Context, cols int) {
 				})
 
 				if !a.actionCrossJob && roster != nil {
-					modeIdx := 0
-					if a.actionMode == "pvp" {
-						modeIdx = 1
-					}
-					if roster.Job.HasPvP {
-						if next, chg := kitSegmentedTabs(c, "action-mode-seg", modeIdx, []string{
-							a.t("actions.mode_pve"),
-							a.t("actions.mode_pvp"),
-						}); chg {
-							if next == 1 {
-								a.actionMode = "pvp"
-							} else {
-								a.actionMode = "pve"
-							}
-							a.actionGridScroll.Y = 0
-							a.ensureActionSelectionForCurrentView(true)
+					ui.Row(c).Gap(6).AlignItems(ui.Center).Shrink(0).Children(func() {
+						modeIdx := 0
+						if a.actionMode == "pvp" {
+							modeIdx = 1
 						}
-					} else {
-						drawPill(c, a.t("actions.mode_pve"), pillOutline)
-					}
+						if roster.Job.HasPvP {
+							if next, chg := kitSegmentedTabs(c, "action-mode-seg", modeIdx, []string{
+								a.t("actions.mode_pve"),
+								a.t("actions.mode_pvp"),
+							}); chg {
+								if next == 1 {
+									a.actionMode = "pvp"
+								} else {
+									a.actionMode = "pve"
+								}
+								a.actionGridScroll.Y = 0
+								a.ensureActionSelectionForCurrentView(true)
+							}
+						} else {
+							drawPill(c, a.t("actions.mode_pve"), pillOutline)
+						}
+
+						if kitButton(c, "action-export-btn", a.t("actions_export.btn"), btnOpts{
+							variant: btnOutline,
+							size:    btnSizeSm,
+							icon:    icoDownload,
+						}) {
+							a.openActionExportModal()
+						}
+					})
 				}
 			})
 

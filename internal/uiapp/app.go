@@ -94,14 +94,15 @@ type MapMarkerData struct {
 }
 
 type langSessionCache struct {
-	service         *gamedata.Service
-	backupSvc       *backup.Service
-	exporterSvc     *exporter.Service
-	iconExporterSvc *exporter.IconService
-	diffExporterSvc *exporter.DiffService
-	status          gamedata.SystemStatus
-	versionStatus   backup.VersionStatusResponse
-	exportTotalShts int
+	service           *gamedata.Service
+	backupSvc         *backup.Service
+	exporterSvc       *exporter.Service
+	iconExporterSvc   *exporter.IconService
+	diffExporterSvc   *exporter.DiffService
+	actionExporterSvc *exporter.ActionService
+	status            gamedata.SystemStatus
+	versionStatus     backup.VersionStatusResponse
+	exportTotalShts   int
 }
 
 // App 维护 FFXIV Explorer 纯 Go 原生客户端的全部运行态与界面状态。
@@ -184,13 +185,14 @@ type App struct {
 	loadingStatusTxt string
 
 	// 核心后端服务
-	service         *gamedata.Service
-	backupSvc       *backup.Service
-	exporterSvc     *exporter.Service
-	iconExporterSvc *exporter.IconService
-	diffExporterSvc *exporter.DiffService
-	bitmaps         *BitmapCache
-	modelViewer     *modelViewerState
+	service           *gamedata.Service
+	backupSvc         *backup.Service
+	exporterSvc       *exporter.Service
+	iconExporterSvc   *exporter.IconService
+	diffExporterSvc   *exporter.DiffService
+	actionExporterSvc *exporter.ActionService
+	bitmaps           *BitmapCache
+	modelViewer       *modelViewerState
 
 	// 系统与版本状态
 	status              *gamedata.SystemStatus
@@ -571,6 +573,14 @@ type App struct {
 	diffExportProgress       *exporter.DiffExportProgress
 	diffExportError          string
 
+	// 职业技能导出弹窗状态
+	actionExportOpen     bool
+	actionExportMode     exporter.ActionExportMode
+	actionExportFormat   exporter.ActionExportFormat
+	actionExportDirDraft string
+	actionExportProgress *exporter.ActionExportProgress
+	actionExportError    string
+
 	// 全量文本检索视图状态
 	textSearchQ          string
 	textSearchScope      gamedata.TextSearchScope
@@ -864,6 +874,9 @@ func NewApp(appVersion, dataDir string, schemasFS fs.FS) *App {
 		diffExportDirDraft:    cfg.DiffExportOutputDir,
 		diffExportPreferHR1:   true,
 		diffExportAudioFormat: exporter.DiffAudioOGG,
+		actionExportDirDraft:  cfg.ActionExportOutputDir,
+		actionExportMode:      exporter.ActionExportPvE,
+		actionExportFormat:    exporter.ActionExportImage,
 		langCache:             make(map[i18n.Lang]*langSessionCache),
 		updaterClient: updater.NewClient(updater.Options{
 			CurrentVersion: appVersion,
@@ -1396,7 +1409,7 @@ func (a *App) panelRadius(c *ui.Context) float32 {
 
 // windowBackground 返回根窗口画布色（启用 Mica/Vibrancy 时保持通透，否则回退中性底色）。
 func (a *App) windowBackground(t uiTokens) ui.Color {
-	if a.vibrancy && !a.mapOpen && !a.exportOpen && !a.iconExportOpen && !a.iconLightboxOpen && !a.updateModalOpen && !a.snapMgrOpen && !a.diffExportOpen {
+	if a.vibrancy && !a.mapOpen && !a.exportOpen && !a.iconExportOpen && !a.iconLightboxOpen && !a.updateModalOpen && !a.snapMgrOpen && !a.diffExportOpen && !a.actionExportOpen {
 		if t.dark {
 			return ui.Transparent
 		}
@@ -1417,7 +1430,8 @@ func (a *App) View(c *ui.Context) {
 		musicPlaying := (a.musicPlayer != nil && a.musicPlayer.Snapshot().Playing) || a.playlistLoadingKey != ""
 		exportRunning := (a.iconExportProgress != nil && a.iconExportProgress.IsRunning) ||
 			(a.exportProgress != nil && a.exportProgress.IsRunning) ||
-			(a.diffExportProgress != nil && a.diffExportProgress.IsRunning)
+			(a.diffExportProgress != nil && a.diffExportProgress.IsRunning) ||
+			(a.actionExportProgress != nil && a.actionExportProgress.IsRunning)
 		snapActive := a.diffBusy || a.snapCatalogBusy || a.snapDownID != ""
 		iconLoadingActive := a.iconIndexLoading && (a.tab == tabIcons || a.iconExportOpen)
 		textLoadingActive := (a.textSearchIdxBusy || a.textSearchBusy) && a.tab == tabTextSearch
@@ -1474,6 +1488,7 @@ func (a *App) View(c *ui.Context) {
 	a.renderIconLightboxModal(c)
 	a.renderSnapshotManagerModal(c)
 	a.renderDiffExportModal(c)
+	a.renderActionExportModal(c)
 	a.renderUpdateModal(c)
 
 	// 末尾同步 Root 背景，防止 SetTheme 重置透明材质底色
@@ -1620,6 +1635,9 @@ func (a *App) resetLangCacheAndReaders() {
 	if a.diffExporterSvc != nil {
 		a.diffExporterSvc.Cancel()
 	}
+	if a.actionExporterSvc != nil {
+		a.actionExporterSvc.Cancel()
+	}
 	closedSvc := make(map[*gamedata.Service]bool, len(a.langCache)+1)
 	for _, cached := range a.langCache {
 		if cached == nil {
@@ -1633,6 +1651,9 @@ func (a *App) resetLangCacheAndReaders() {
 		}
 		if cached.diffExporterSvc != nil {
 			cached.diffExporterSvc.Cancel()
+		}
+		if cached.actionExporterSvc != nil {
+			cached.actionExporterSvc.Cancel()
 		}
 		if cached.backupSvc != nil {
 			cached.backupSvc.Close()
@@ -1655,6 +1676,7 @@ func (a *App) resetLangCacheAndReaders() {
 	a.exporterSvc = nil
 	a.iconExporterSvc = nil
 	a.diffExporterSvc = nil
+	a.actionExporterSvc = nil
 	a.status = nil
 	a.versionStatus = nil
 	a.latestAdd = nil
@@ -1689,6 +1711,9 @@ func (a *App) resetLangCacheAndReaders() {
 	a.diffExportOpen = false
 	a.diffExportProgress = nil
 	a.diffExportError = ""
+	a.actionExportOpen = false
+	a.actionExportProgress = nil
+	a.actionExportError = ""
 }
 
 func (a *App) buildLangSessionState(
@@ -1720,16 +1745,18 @@ func (a *App) buildLangSessionState(
 	expSvc := exporter.NewService(store.CNReader, store.GlobalReader, sm)
 	iconExpSvc := exporter.NewIconService(svc)
 	diffExpSvc := exporter.NewDiffService(svc, bSvc)
+	actionExpSvc := exporter.NewActionService(svc)
 
 	state := &langSessionCache{
-		service:         svc,
-		backupSvc:       bSvc,
-		exporterSvc:     expSvc,
-		iconExporterSvc: iconExpSvc,
-		diffExporterSvc: diffExpSvc,
-		status:          status,
-		versionStatus:   vStatus,
-		exportTotalShts: expSvc.TotalSheetCount(),
+		service:           svc,
+		backupSvc:         bSvc,
+		exporterSvc:       expSvc,
+		iconExporterSvc:   iconExpSvc,
+		diffExporterSvc:   diffExpSvc,
+		actionExporterSvc: actionExpSvc,
+		status:            status,
+		versionStatus:     vStatus,
+		exportTotalShts:   expSvc.TotalSheetCount(),
 	}
 	return state, store.CNReader, store.GlobalReader, nil
 }
@@ -1771,6 +1798,10 @@ func (a *App) activateLangState(state *langSessionCache, preserveSelection bool)
 	a.diffExporterSvc = state.diffExporterSvc
 	if a.diffExporterSvc == nil && a.backupSvc != nil {
 		a.diffExporterSvc = exporter.NewDiffService(a.service, a.backupSvc)
+	}
+	a.actionExporterSvc = state.actionExporterSvc
+	if a.actionExporterSvc == nil && a.service != nil {
+		a.actionExporterSvc = exporter.NewActionService(a.service)
 	}
 	a.status = &st
 	a.versionStatus = &vst

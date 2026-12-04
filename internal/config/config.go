@@ -47,15 +47,16 @@ type AIConfig struct {
 
 // AppConfig 存储客户端持久化用户配置（保存在应用数据目录的 config.json）。
 type AppConfig struct {
-	CNPath              string                 `json:"cnPath"`
-	GlobalPath          string                 `json:"globalPath"`
-	ExportOutputDir     string                 `json:"exportOutputDir"`
-	IconExportOutputDir string                 `json:"iconExportOutputDir,omitempty"`
-	DiffExportOutputDir string                 `json:"diffExportOutputDir,omitempty"`
-	Theme               string                 `json:"theme,omitempty"`    // "system" | "light" | "dark"，空值默认跟随系统
-	Language            string                 `json:"language,omitempty"` // "zh" | "ja" | "en"，空值表示自动跟随系统语言
-	CharacterPreset     *CharacterPresetConfig `json:"characterPreset,omitempty"`
-	AI                  AIConfig               `json:"ai,omitempty"`
+	CNPath                string                 `json:"cnPath"`
+	GlobalPath            string                 `json:"globalPath"`
+	ExportOutputDir       string                 `json:"exportOutputDir"`
+	IconExportOutputDir   string                 `json:"iconExportOutputDir,omitempty"`
+	DiffExportOutputDir   string                 `json:"diffExportOutputDir,omitempty"`
+	ActionExportOutputDir string                 `json:"actionExportOutputDir,omitempty"`
+	Theme                 string                 `json:"theme,omitempty"`    // "system" | "light" | "dark"，空值默认跟随系统
+	Language              string                 `json:"language,omitempty"` // "zh" | "ja" | "en"，空值表示自动跟随系统语言
+	CharacterPreset       *CharacterPresetConfig `json:"characterPreset,omitempty"`
+	AI                    AIConfig               `json:"ai,omitempty"`
 }
 
 // ClientInfo 表示经过只读校验后的单个服务器客户端目录信息。
@@ -112,6 +113,7 @@ func normalizeConfigFields(cfg *AppConfig) {
 	cfg.ExportOutputDir = strings.TrimSpace(cfg.ExportOutputDir)
 	cfg.IconExportOutputDir = strings.TrimSpace(cfg.IconExportOutputDir)
 	cfg.DiffExportOutputDir = strings.TrimSpace(cfg.DiffExportOutputDir)
+	cfg.ActionExportOutputDir = strings.TrimSpace(cfg.ActionExportOutputDir)
 	cfg.AI.BaseURL = strings.TrimSpace(cfg.AI.BaseURL)
 	cfg.AI.APIKey = strings.TrimSpace(cfg.AI.APIKey)
 	cfg.AI.Model = strings.TrimSpace(cfg.AI.Model)

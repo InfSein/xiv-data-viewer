@@ -56,6 +56,7 @@
 | `internal/exporter/exporter.go` | 生成带 UTF-8 BOM 的 RFC 4180 / SaintCoinach 三行表头 CSV，支持本地目录清理重解包与 Zip 打包导出（含实时进度与中断）。 |
 | `internal/exporter/icon_exporter.go` | 按 SaintCoinach 路径分布（`ui/icon/000000/[chs/hq/]000000[_hr1].png`）提供多线程无损 PNG 解码到本地目录与流式 Zip 压缩包导出器。 |
 | `internal/exporter/diff_exporter.go` | 版本对比全量差异导出引擎：支持图标高清优先批量导出（`图标ID.png`、可选变更旧图）、物品及其他实体图标按 `编号_名称.png` 批量导出、BGM 批量导出（`.ogg`/`.scd`）及 CSV/JSON/Markdown 变更报告导出。 |
+| `internal/exporter/action_exporter.go` / `action_xlsx.go` / `action_image.go` | 职业技能表导出引擎：支持纯 Go 多工作表 Excel（`.xlsx`）生成，以及高清完整长图与单张 ≤ 4 MB、保持技能完整不截断的均衡多图切分导出。 |
 | `internal/updater/updater.go` | 基于 GitHub Release（含限流重定向回退与 `SHA256SUMS.txt` 校验）的应用内置自更新客户端，支持静默后台下载、可回滚原子文件替换与旧版备份清理。 |
 | `internal/uiapp/fonts.go` | 使用 `//go:embed` 内嵌 Google Sans (`Regular`/`Medium`/`Bold`) 字体文件并在应用初始化时通过 `ui.RegisterFont` 注册为默认西文与数字字体。 |
 | `internal/uiapp/tokens.go` | 参考 Godwit 客户端构建 Tailwind v4 OKLCH 中性浅色/深色主题体系、按界面语言切换的字体回退栈、浮起面板 (`kitPanel`)、卡片、侧栏项、分段滑块、拖拽分隔条及统一矢量图标库。 |
@@ -74,7 +75,7 @@
 | `internal/uiapp/view_mounts.go` | 坐骑检索与阅读工作台（含内置页内搜索栏、多人/浮空/专属技能/骑乘音乐/召唤道具筛选、图鉴大图预览、参数指标、三段图鉴说明、召唤道具与骑乘 BGM 直跳及专属技能列表）。 |
 | `internal/uiapp/view_companions.go` | 宠物检索与阅读工作台（含内置页内搜索栏、种族与行为下拉筛选、范围攻击与萌宠之王特效筛选、图鉴大图预览、萌宠之王数值/特技、三段图鉴说明与召唤道具直跳）。 |
 | `internal/uiapp/view_tripletriad.go` | 九宫幻卡检索与阅读工作台（含内置页内搜索栏、星级与类型下拉筛选、EX/对局/副本/可兑换筛选、卡面大图与四向菱形数值面板、金碟币回收、说明、幻卡道具直跳、获取来源及可掉落 NPC 列表与地图定位）。 |
-| `internal/uiapp/view_actions.go` | 「数据 / 技能」三栏工作台（左侧按职能分组的可玩职业列表、中央支持 PvE 职业技能/职能技能/职业特性与 PvP 一般/极限技相关/共通/职能分组卡片网格、对战加速提示及跨职业检索、右侧完整咏唱/复唱/消耗/距离/范围指标、技能说明与习得任务/连击/衍生/替换直跳面板）。 |
+| `internal/uiapp/view_actions.go` / `view_action_export.go` | 「数据 / 技能」三栏工作台与技能表导出弹窗（左侧按职能分组的可玩职业列表、中央支持 PvE 职业技能/职能技能/职业特性与 PvP 一般/极限技相关/共通/职能分组卡片网格、对战加速提示及跨职业检索、右侧完整咏唱/复唱/消耗/距离/范围指标、技能说明与关联直跳，并支持导出完整/均分切分长图与 Excel 工作簿）。 |
 | `internal/uiapp/audio_player.go` | 基于 `mygo/audio` 与 `audio/vorbis` 的纯 Go Ogg Vorbis 音频流播放器，支持播放/暂停/停止、拖拽进度、循环区间、曲终自动切歌回调及音量与静音控制。 |
 | `internal/uiapp/view_music.go` | 「资源 / 音乐」双栏工作台（汇集游戏 BGM 与管弦乐琴曲目、超 50 条自动折叠的使用场景与关联任务/副本/坐骑直跳、内置试听播放器、循环控制、收藏与加入播放列表浮层及 `.ogg`/`.scd` 导出，支持复用展示详情）。 |
 | `internal/uiapp/view_playlists.go` | 「工具 / 列表播放」双栏播放列表管理与队列播放工作台（最多 5 个自定义播放列表，支持新建、上下排序、重命名、清空/删除确认、曲目排序与移除、播放全部及列表循环/随机播放/单曲循环，并与右上角全局迷你播放器实时联动）。 |
@@ -121,7 +122,7 @@
   ├──► view_mounts.go       (坐骑检索与详情 + 图鉴大图 + 乘员/技能 + 道具/骑乘音乐直跳)
   ├──► view_companions.go   (宠物检索与详情 + 图鉴大图 + 萌宠之王属性与特技 + 道具直跳)
   ├──► view_tripletriad.go  (九宫幻卡检索与详情 + 卡面大图与四向数值 + 获取来源与对局 NPC)
-  ├──► view_actions.go      (职业技能与特性工作台 + PvE/PvP 分组卡片网格 + 咏唱/复唱/距离/范围与关联直跳)
+  ├──► view_actions.go      (职业技能与特性工作台 + PvE/PvP 分组卡片网格 + 咏唱/复唱/距离/范围、关联直跳与 view_action_export.go 图表导出)
   ├──► view_music.go        (BGM 与管弦乐琴检索、场景出处、audio_player 试听、收藏与导出)
   ├──► view_icons.go        (每 1000 编号图标分组、虚拟化网格、变体预览、引用反查与 SaintCoinach 导出)
   ├──► view_recent.go       (最近打开的物品/任务/理符/副本/坐骑/宠物/幻卡/音乐工作台，上限 500 条)

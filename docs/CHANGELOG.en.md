@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+## [3.0.4] - 2026-12-04
+
+### Added
+- **Job Skill Sheet Export (Images & Excel)**: Added an "Export" button on the Actions page to export the current job's skills, role actions, and traits (for both PvE and PvP) as a multi-sheet Excel workbook (`.xlsx`) or formatted skill-guide images. Image exports automatically include both a single full uncut sheet and evenly balanced split pages (each under 4 MB without cutting any skill or trait in half) for easy sharing and reading.
+
 ## [3.0.3] - 2026-12-04
 
 ### Changed
