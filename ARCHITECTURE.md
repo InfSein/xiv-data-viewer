@@ -13,13 +13,13 @@
 | `internal/config/records.go` / `playlists.go` | 管理持久化最近浏览记录（物品/任务/理符/副本/坐骑/宠物/幻卡/音乐，上限 500 条）、收藏名单（物品/任务/理符/成就/副本/坐骑/宠物/幻卡/音乐，区分 `bgm` 与 `orchestrion`）、自定义音乐播放列表（上限 5 个、支持列表与曲目排序及播放模式记忆）及各页面上次浏览状态 (`LastVisited`)，序列化存储于应用数据目录 `history.json`。 |
 | `internal/i18n/` | 内嵌中文/日语/英语 JSON 词条表与 `{key}` 占位符格式化，提供跨平台非阻塞系统语言自动探测、MyGo BCP 47 映射及副语言展示规则。 |
 | `internal/changelog/` | Keep a Changelog 格式 Markdown 结构化解析器，提取版本号、发布日期、中/英/日语义分类、加粗标题/正文、二级子条目及行内代码与链接。 |
-| `internal/sqpack/hash.go` | 实现 FF14 SqPack 使用的 JamCRC32 哈希及 `.index` / `.index2` 路径哈希计算。 |
+| `internal/sqpack/hash.go` | 实现 FF14 SqPack 使用的 JamCRC32 哈希、`.index` / `.index2` 路径哈希及材质着色器常量名称 (`ShaderCRC32`) 哈希计算。 |
 | `internal/sqpack/sqpack.go` | 纯 Go 并发安全只读 SqPack 归档读取器，支持 `.index` / `.index2` 查表、`.dat0..N` 标准/贴图文件流式解压及按压缩分块跨度快速计算资源 MD5 摘要。 |
 | `internal/sqpack/excel.go` | 纯 Go EXH / EXD / EXL 解析器，支持普通表（Variant=1）与子行表（Variant=2）按分页并发读取及全数据类型解包。 |
 | `internal/sqpack/schema.go` | 基于 `schemas/*.yml`（`xivdev/EXDSchema`）将 EXH 原始列按 byte offset 升序动态对齐字段名，支持按需列裁剪读取 `SchemaSheet` / `SchemaSubrowSheet`。 |
 | `internal/sqpack/sestring.go` | 纯 Go FF14 SeString 字节码解析与纯文本格式化器（支持换行、软连字符、表引用展开、按目标语言格式化玩家称谓与占位符及私用区字形清理）。 |
 | `internal/sqpack/texture.go` / `bc7.go` | 纯 Go `.tex` 贴图解码器（支持 BGRA8、BGRA4444、BGRA5551、L8/A8、DXT1/3/5、BC4/5 及 BC7 模式 0..7）与有界图像缓存。 |
-| `internal/sqpack/model.go` / `material.go` / `imc.go` / `chara_meta.go` | 纯 Go 只读 3D 模型资源解析器：支持 SqPack Type 3 模型块解压、`.mdl`（v5 与 7.0 v6 变长骨骼表）网格/法线/切线提取、`.mtrl`（7.0 32 行与旧版 16 行 ColorTable）材质与 `.stm` 双通道染色模板、`.imc` 材质变体、`.pbd` 种族体型变形矩阵、`.eqdp`/`.eqp` 装备槽位可见性规则、`.cmp` 肤色/发色/瞳色调色板及 `.sgb` 房屋家具/庭具场景引用解析。 |
+| `internal/sqpack/model.go` / `material.go` / `imc.go` / `chara_meta.go` / `havok.go` | 纯 Go 只读 3D 模型与骨骼动画资源解析器：支持 SqPack Type 3 模型块解压、`.mdl`（v5 与 7.0 v6 变长骨骼表、`UV1` 与 `BINORMAL0` 解码）、`.mtrl`（`ShaderKeys` 与 `ShaderCRC32` 7.x 材质常量表、32/16 行 ColorTable）与 `.stm` 双通道染色模板、`.imc` 材质变体、`.pbd` 种族体型变形矩阵、`.eqdp`/`.eqp` 装备槽位可见性规则、`.cmp` 肤色/发色/瞳色/唇彩/面妆调色板、`.sgb` 房屋家具/庭具场景引用及 Havok Binary Tagfile v3（`.sklb` 骨架与 `.pap` `idle` 动作第 0 帧 `POLAR32` 站姿蒙皮矩阵）解码。 |
 | `internal/sqpack/scd.go` | 纯 Go 只读 `.scd` 音频容器解析器，支持 Ogg Vorbis 加密块（v2/v3 XOR）还原、`MARK` / Vorbis 标签循环点与采样率提取及未知编码兼容识别。 |
 | `internal/sqpack/cutscene.go` | 纯 Go 只读 `.cutb` 过场动画时间线音乐轨道 (`C070`) 提取与 `.luab` (Lua 5.1) 任务脚本过场/BGM 调用解析器。 |
 | `internal/sqpack/icon.go` | 纯 Go `060000` 图标索引与 `.dat` 资源存在性扫描、变体路径映射（含 `_hr1`/`hq`/`chs`/`en`/`ja`/`de`/`fr`）、区域采样缩略图缩放及 PNG 无损解码。 |
@@ -42,8 +42,8 @@
 | `internal/gamedata/music_loader.go` | 解析 `BGM`、`BGMSituation`、`BGMSwitch`、`BGMSystemDefine`、`WeddingBGM` 与 `Orchestrion*` 乐谱，联动区域、副本、坐骑、FATE/GATE、理符与乐谱物品，并提供并发 BGM 摘要计算。 |
 | `internal/gamedata/icon_loader.go` | 构建并合并国服/国际服有效图标总索引与每 1000 编号分组摘要（自动隐藏空分组并跳过空编号），关联物品/任务/成就/理符/副本/坐骑/宠物/幻卡反向引用。 |
 | `internal/gamedata/model_info.go` | 解析 `ModelChara`、`HousingFurniture`、`HousingYardObject`、`Stain`、`Race`、`Tribe` 等表，为装备、武器、家具、庭具、坐骑与宠物生成 `ModelPreviewSpec` 模型规格及染色/种族元数据（不计入版本对比）。 |
-| `internal/model3d/` | 纯 Go 3D 场景与角色试穿装配引擎（`types.go`、`loader.go`、`assembly.go`、`chara_dat.go`）：负责装备/武器/家具/庭具/坐骑/宠物网格与贴图加载、有界贴图缓存、种族模型回退与 `.pbd` 骨骼变形、`.eqp` 装备遮挡裁剪、面部特征 `atr_fv_*` 过滤、1/2 通道染色应用、角色外观（种族/部族/性别/脸型/发型/挑染/尾耳/肤发瞳色）试穿拼装及游戏原生外观预设文件（`FFXIV_CHARA_*.dat`）只读导入解析。 |
-| `internal/render3d/` | 纯 Go 零 cgo 双后端 PBR 3D 离屏渲染引擎（`camera.go`、`pbr_shader.hlsl`、`d3d11_windows.go`、`d3d11_other.go`、`software.go`）：Windows 默认经 Direct3D 11（8x MSAA + 16x 各向异性过滤 + 完整 GPU Mipmap + 显存网格/贴图缓存）硬件加速，其余平台或无硬件环境自动回退多核并行 CPU 软光栅，实现 7.0 PBR (`character.shpk`) 与旧版 Specular-Glossiness (`characterlegacy.shpk`) 分流、相机联动三点柔光箱布光、Karis Split-Sum EnvBRDF 与 Khronos PBR Neutral 色调映射。 |
+| `internal/model3d/` | 纯 Go 3D 场景与角色试穿装配引擎（`types.go`、`loader.go`、`assembly.go`、`chara_dat.go`）：负责装备/武器/家具/庭具/坐骑/宠物网格与贴图加载、有界贴图缓存、种族模型回退与 `.pbd` 骨骼变形及 `.sklb`/`.pap` 原生站姿蒙皮、`.eqp` 装备遮挡裁剪、面部特征 `atr_fv_*` 过滤、眼睑遮蔽与双遍透明头发分拆、面妆贴花/唇彩/异色瞳/丝袜刺青通道处理、1/2 通道染色应用，以及游戏原生外观预设文件（`FFXIV_CHARA_*.dat`）只读导入解析。 |
+| `internal/render3d/` | 纯 Go 零 cgo 双后端 PBR 3D 离屏渲染引擎（`camera.go`、`pbr_shader.hlsl`、`d3d11_windows.go`、`d3d11_other.go`、`software.go`）：Windows 默认经 Direct3D 11（HLSL 5.0 着色器、`R16G16B16A16_FLOAT` 线性 HDR 8x MSAA + 1024×1024 3×3 PCF 实时投影贴图、乘算混合与动态由远及近半透明三角面排序、16x 各向异性过滤、完整 GPU Mipmap 与显存缓存）硬件加速，其余平台自动回退多核并行 CPU 软光栅，实现皮肤/虹膜/头发各向异性/半透明渲染、Karis Split-Sum EnvBRDF、Khronos PBR Neutral 色调映射与 IEC sRGB 编码。 |
 | `internal/gamedata/text_search.go` | 面向全量 EXD 文本的纯内存高性能检索引擎：采用无指针连续字节 Arena、独立 SoA 64 位字符位图、BMP 直寻址高频裁剪倒排索引、多核并行匹配与 64 位整数打包排序及翻页缓存，支持顺序模糊检索（如 `AD` 匹配 `ABCD`）与英文双引号连贯精确检索（如 `"AB"`）、范围/数据表筛选及实体详情反查。 |
 | `internal/gamedata/ai_query.go` | 面向 AI 功能的只读数据支撑层：基于原文 2-gram 反向预筛与子串覆盖去噪实现中/日/英跨表官方术语表匹配，并提供食品/装备属性词条筛选、PvE/PvP 技能说明效果筛选以及 7,900+ 张任意原始 EXD 表 Schema 列出与只读查询能力。 |
 | `internal/ai/` | 纯 Go 零外部依赖 AI 能力引擎（`client.go`、`translator.go`、`tools.go`、`assistant.go`）：实现 OpenAI 兼容协议客户端（地址规范化、模型拉取、连通性测试、SSE 流式输出与 Function Calling）、保格式（Markdown/BBCode）官方术语翻译器以及内置 11 项全权只读游戏数据工具的多轮智能助手 Agent。 |
@@ -102,10 +102,10 @@
 [internal/i18n]   ──────────(三语内嵌词条、系统语言探测、副语言展示规则)
         │
         ├──► [internal/config]   (路径校验、config.json 持久化 language/theme、history.json 持久化最近与收藏、ffxivgame.ver)
-        ├──► [internal/sqpack]   (Archive/GameReader, EXH/EXD/EXL, Schema 对齐, SeString, .tex 解码, .mdl/.mtrl/.imc/.pbd/.eqp/.cmp/.sgb)
+        ├──► [internal/sqpack]   (Archive/GameReader, EXH/EXD/EXL, Schema 对齐, SeString, .tex 解码, .mdl/.mtrl/.imc/.pbd/.eqp/.cmp/.sgb/.sklb/.pap)
         ├──► [internal/gamedata] (按语言切换主数据、保留三语检索、eorzea_time、各类解析器与 3D 模型规格索引)
-        ├──► [internal/model3d]  (装备/武器/家具/坐骑/宠物 3D 场景装配、双通道染色与角色试穿变形)
-        ├──► [internal/render3d] (零 cgo Direct3D 11 4x MSAA 硬件 PBR 渲染 + 跨平台多核软件光栅回退)
+        ├──► [internal/model3d]  (装备/武器/家具/坐骑/宠物 3D 场景装配、双通道染色、角色试穿站姿蒙皮与面部材质分拆)
+        ├──► [internal/render3d] (零 cgo Direct3D 11 HLSL 5.0 线性 HDR 8x MSAA + PCF 实时阴影渲染 + 多核软件光栅回退)
         ├──► [internal/backup]   (按语言隔离 backups/ 快照备份与本地化版本 Diff)
         └──► [internal/exporter] (内嵌 schemas/*.yml 对齐、本地解包与 Zip 导出)
                     │
@@ -169,5 +169,5 @@
    - 每个 `.xivsnap` 封存目标区服全量 7,900+ 张 EXD 原始表（国际服合入 `ja`+`en` 双语并剔除 `de`/`fr`）、配套版本 `EXDSchema` YAML、轻量 BGM 音频指纹清单、全量图标指纹清单以及相比上一版本发生变更或移除的旧图标缩略图；未来主程序新增任何数据解析模块，历史快照均自动具备完整字段级回溯对比能力。
    - 用户下载快照时仅面向统一版本号（如 `7.58`、`7.55`），客户端根据已配置的国服/国际服路径自动拉取对应子包（双服模式一次下载自动补齐两服）；同时配置双服时版本对比顶部同时识别国服与国际服当前版本并提供一键切换，底层严格执行国服对国服、国际服对国际服的同服对比。
 10. **纯 Go 零 cgo 3D 模型解析、角色试穿与双后端 PBR 渲染管线**：
-    - 保持项目零 cgo / 无 WebView2 依赖与严格只读客户端的原则：`internal/sqpack` 直接解包 SqPack Type 3 模型块及 `.mdl`/`.mtrl`/`.stm`/`.imc`/`.pbd`/`.eqdp`/`.eqp`/`.cmp`/`.sgb` 二进制资源；`internal/model3d` 仅在用户查看具体条目时按需装配网格并缓存贴图，且因 3D 模型资产体积庞大，明确不纳入 `.xivsnap` 版本快照与版本对比。
-    - `internal/render3d` 在 Windows 上通过 `golang.org/x/sys/windows` COM vtable 直接驱动 Direct3D 11（8x MSAA、16x 各向异性过滤与完整 GPU Mipmap 链、按视口实际尺寸 2x 超采样渲染、内置 PBR HLSL 着色器区分 7.0 `character.shpk` 与旧版 `characterlegacy.shpk` 材质通道、相机联动三点柔光箱布光、Karis Split-Sum EnvBRDF 与 Khronos PBR Neutral 色调映射），在非 Windows 或无 GPU 硬件环境无缝回退至多核并行 CPU 软光栅渲染器；UI 层通过单渲染工作协程合并拖拽事件并以 `ui.Bitmap.Update` 原地复用纹理，保证视口交互顺滑不阻塞主线程。
+    - 保持项目零 cgo / 无 WebView2 依赖与严格只读客户端的原则：`internal/sqpack` 直接解包 SqPack Type 3 模型块、`.mdl`（含 `UV1` 与 `BINORMAL0`）/ `.mtrl`（含 `ShaderKeys` 与 `ShaderCRC32` 材质常量）/ `.stm`/`.imc`/`.pbd`/`.eqdp`/`.eqp`/`.cmp`/`.sgb` 与 Havok Binary Tagfile v3（`.sklb` 骨架与 `.pap` `idle` 站姿动画第 0 帧 `POLAR32` 旋转解码）二进制资源；`internal/model3d` 仅在用户查看具体条目时按需装配网格并缓存贴图，处理自然站姿蒙皮、眼睑遮蔽、双遍头发排序、面妆/唇彩/异色瞳等角色材质细节，且因 3D 模型资产体积庞大，明确不纳入 `.xivsnap` 版本快照与版本对比。
+    - `internal/render3d` 在 Windows 上通过 `golang.org/x/sys/windows` COM vtable 直接驱动 Direct3D 11（HLSL 5.0 编译着色器、`R16G16B16A16_FLOAT` 线性 HDR 8x MSAA 缓冲、1024×1024 3×3 PCF 实时投影贴图、乘算混合、动态由远及近半透明三角面排序、16x 各向异性过滤、完整 GPU Mipmap 链与按视口实际尺寸 2x 超采样渲染），区分皮肤/虹膜/头发/旧版着色模型并应用相机联动三点柔光箱布光、Karis Split-Sum EnvBRDF、Khronos PBR Neutral 色调映射与 IEC sRGB 输出，在非 Windows 或无 GPU 硬件环境无缝回退至多核并行 CPU 软光栅渲染器；UI 层通过单渲染工作协程合并拖拽事件并以 `ui.Bitmap.Update` 原地复用纹理，保证视口交互顺滑不阻塞主线程。

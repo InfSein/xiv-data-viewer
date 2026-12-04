@@ -24,10 +24,10 @@ func buildTestCubeScene() *model3d.Scene {
 		AlphaThreshold: 0.5,
 	}
 	verts := []model3d.Vertex{
-		{Pos: [3]float32{-0.5, 0, 0.5}, Norm: [3]float32{0, 0, 1}, Tan: [4]float32{1, 0, 0, 1}, UV0: [2]float32{0, 1}, Color: [4]float32{1, 1, 1, 1}},
-		{Pos: [3]float32{0.5, 0, 0.5}, Norm: [3]float32{0, 0, 1}, Tan: [4]float32{1, 0, 0, 1}, UV0: [2]float32{1, 1}, Color: [4]float32{1, 1, 1, 1}},
-		{Pos: [3]float32{0.5, 1, 0.5}, Norm: [3]float32{0, 0, 1}, Tan: [4]float32{1, 0, 0, 1}, UV0: [2]float32{1, 0}, Color: [4]float32{1, 1, 1, 1}},
-		{Pos: [3]float32{-0.5, 1, 0.5}, Norm: [3]float32{0, 0, 1}, Tan: [4]float32{1, 0, 0, 1}, UV0: [2]float32{0, 0}, Color: [4]float32{1, 1, 1, 1}},
+		{Pos: [3]float32{-0.5, 0, 0.5}, Norm: [3]float32{0, 0, 1}, Binorm: [4]float32{0, 1, 0, 1}, Flow: [4]float32{1, 0, 0, 1}, UV0: [2]float32{0, 1}, UV1: [2]float32{0, 1}, Color: [4]float32{1, 1, 1, 1}},
+		{Pos: [3]float32{0.5, 0, 0.5}, Norm: [3]float32{0, 0, 1}, Binorm: [4]float32{0, 1, 0, 1}, Flow: [4]float32{1, 0, 0, 1}, UV0: [2]float32{1, 1}, UV1: [2]float32{1, 1}, Color: [4]float32{1, 1, 1, 1}},
+		{Pos: [3]float32{0.5, 1, 0.5}, Norm: [3]float32{0, 0, 1}, Binorm: [4]float32{0, 1, 0, 1}, Flow: [4]float32{1, 0, 0, 1}, UV0: [2]float32{1, 0}, UV1: [2]float32{1, 0}, Color: [4]float32{1, 1, 1, 1}},
+		{Pos: [3]float32{-0.5, 1, 0.5}, Norm: [3]float32{0, 0, 1}, Binorm: [4]float32{0, 1, 0, 1}, Flow: [4]float32{1, 0, 0, 1}, UV0: [2]float32{0, 0}, UV1: [2]float32{0, 0}, Color: [4]float32{1, 1, 1, 1}},
 	}
 	sc := &model3d.Scene{
 		Meshes: []model3d.DrawMesh{
@@ -109,10 +109,10 @@ func buildTexturedQuadScene(tex *model3d.TextureData) *model3d.Scene {
 		AlphaThreshold: 0.5,
 	}
 	verts := []model3d.Vertex{
-		{Pos: [3]float32{-0.5, 0, 0.5}, Norm: [3]float32{0, 0, 1}, Tan: [4]float32{1, 0, 0, 1}, UV0: [2]float32{0, 1}, Color: [4]float32{1, 1, 1, 1}},
-		{Pos: [3]float32{0.5, 0, 0.5}, Norm: [3]float32{0, 0, 1}, Tan: [4]float32{1, 0, 0, 1}, UV0: [2]float32{1, 1}, Color: [4]float32{1, 1, 1, 1}},
-		{Pos: [3]float32{0.5, 1, 0.5}, Norm: [3]float32{0, 0, 1}, Tan: [4]float32{1, 0, 0, 1}, UV0: [2]float32{1, 0}, Color: [4]float32{1, 1, 1, 1}},
-		{Pos: [3]float32{-0.5, 1, 0.5}, Norm: [3]float32{0, 0, 1}, Tan: [4]float32{1, 0, 0, 1}, UV0: [2]float32{0, 0}, Color: [4]float32{1, 1, 1, 1}},
+		{Pos: [3]float32{-0.5, 0, 0.5}, Norm: [3]float32{0, 0, 1}, Binorm: [4]float32{0, 1, 0, 1}, Flow: [4]float32{1, 0, 0, 1}, UV0: [2]float32{0, 1}, UV1: [2]float32{0, 1}, Color: [4]float32{1, 1, 1, 1}},
+		{Pos: [3]float32{0.5, 0, 0.5}, Norm: [3]float32{0, 0, 1}, Binorm: [4]float32{0, 1, 0, 1}, Flow: [4]float32{1, 0, 0, 1}, UV0: [2]float32{1, 1}, UV1: [2]float32{1, 1}, Color: [4]float32{1, 1, 1, 1}},
+		{Pos: [3]float32{0.5, 1, 0.5}, Norm: [3]float32{0, 0, 1}, Binorm: [4]float32{0, 1, 0, 1}, Flow: [4]float32{1, 0, 0, 1}, UV0: [2]float32{1, 0}, UV1: [2]float32{1, 0}, Color: [4]float32{1, 1, 1, 1}},
+		{Pos: [3]float32{-0.5, 1, 0.5}, Norm: [3]float32{0, 0, 1}, Binorm: [4]float32{0, 1, 0, 1}, Flow: [4]float32{1, 0, 0, 1}, UV0: [2]float32{0, 0}, UV1: [2]float32{0, 0}, Color: [4]float32{1, 1, 1, 1}},
 	}
 	sc := &model3d.Scene{
 		Meshes: []model3d.DrawMesh{
@@ -169,6 +169,100 @@ func TestRendererTextureCacheResetAndNoCollision(t *testing.T) {
 	if int(cb.B) <= int(cb.R)+40 || int(cb.B) <= int(cb.G)+40 {
 		t.Fatalf("ResetCache 后仍命中旧贴图缓存: center=%v", cb)
 	}
+}
+
+func TestFacePaintDecalPreservesSkinOutsideMask(t *testing.T) {
+	// 构造左半 R=0 (未涂抹) 右半 R=255 (已涂抹)、A 恒为 255 的 BC4 风格面妆贴图
+	const dw, dh = 16, 16
+	decalPix := make([]byte, dw*dh*4)
+	for y := 0; y < dh; y++ {
+		for x := 0; x < dw; x++ {
+			o := (y*dw + x) * 4
+			if x >= dw/2 {
+				decalPix[o] = 255
+				decalPix[o+1] = 255
+				decalPix[o+2] = 255
+			}
+			decalPix[o+3] = 255
+		}
+	}
+	decalTex := &model3d.TextureData{
+		ID: 901, Path: "chara/common/texture/decal_face/_decal_test.tex",
+		Width: dw, Height: dh, Pix: decalPix,
+	}
+	diffTex := makeSolidTexture(902, "chara/skin_d.tex", 240, 225, 215)
+	normTex := makeSolidTexture(903, "chara/skin_n.tex", 128, 128, 255) // R=0.5,G=0.5,B=1.0(全肤色权重),A=1.0
+
+	buildSkinQuad := func(withDecal bool) *model3d.Scene {
+		mat := &model3d.MaterialData{
+			Key:               "skin-decal-" + normTex.Path,
+			ShaderKind:        model3d.ShaderSkin,
+			TintColor:         [3]float32{0.85, 0.65, 0.55},
+			DiffuseTex:        diffTex,
+			NormalTex:         normTex,
+			LipRoughnessScale: 0.7,
+			Opacity:           1.0,
+			DoubleSided:       true,
+			AlphaThreshold:    0.45,
+		}
+		if withDecal {
+			mat.Key += "-on"
+			mat.DecalTex = decalTex
+			mat.DecalColor = [4]float32{0.05, 0.25, 0.85, 0.85}
+		}
+		verts := []model3d.Vertex{
+			{Pos: [3]float32{-0.5, 0, 0.5}, Norm: [3]float32{0, 0, 1}, Binorm: [4]float32{0, 1, 0, 1}, Flow: [4]float32{1, 0, 0, 1}, UV0: [2]float32{0, 1}, UV1: [2]float32{0, 1}, Color: [4]float32{1, 1, 1, 1}},
+			{Pos: [3]float32{0.5, 0, 0.5}, Norm: [3]float32{0, 0, 1}, Binorm: [4]float32{0, 1, 0, 1}, Flow: [4]float32{1, 0, 0, 1}, UV0: [2]float32{1, 1}, UV1: [2]float32{1, 1}, Color: [4]float32{1, 1, 1, 1}},
+			{Pos: [3]float32{0.5, 1, 0.5}, Norm: [3]float32{0, 0, 1}, Binorm: [4]float32{0, 1, 0, 1}, Flow: [4]float32{1, 0, 0, 1}, UV0: [2]float32{1, 0}, UV1: [2]float32{1, 0}, Color: [4]float32{1, 1, 1, 1}},
+			{Pos: [3]float32{-0.5, 1, 0.5}, Norm: [3]float32{0, 0, 1}, Binorm: [4]float32{0, 1, 0, 1}, Flow: [4]float32{1, 0, 0, 1}, UV0: [2]float32{0, 0}, UV1: [2]float32{0, 0}, Color: [4]float32{1, 1, 1, 1}},
+		}
+		sc := &model3d.Scene{
+			Meshes: []model3d.DrawMesh{{
+				Vertices: verts, Indices: []uint32{0, 1, 2, 0, 2, 3}, Material: mat, DoubleSided: true,
+			}},
+		}
+		sc.ComputeBounds()
+		return sc
+	}
+
+	scBase := buildSkinQuad(false)
+	scDecal := buildSkinQuad(true)
+	cam := DefaultCamera()
+	cam.FitScene(scBase)
+	cam.Yaw = 0
+	cam.Pitch = 0
+
+	checkBackend := func(name string, ren Renderer) {
+		defer ren.Close()
+		imgBase, err := ren.Render(scBase, cam, RenderOptions{Width: 160, Height: 160, DarkTheme: false})
+		if err != nil {
+			t.Fatalf("%s 基准皮肤渲染失败: %v", name, err)
+		}
+		imgDecal, err := ren.Render(scDecal, cam, RenderOptions{Width: 160, Height: 160, DarkTheme: false})
+		if err != nil {
+			t.Fatalf("%s 面妆皮肤渲染失败: %v", name, err)
+		}
+		// 左半区域 (x=54, y=80) 未涂抹面妆：亮度与颜色必须与无面妆基准一致，不能被 Alpha=255 抹黑
+		baseLeft := imgBase.RGBAAt(54, 80)
+		decalLeft := imgDecal.RGBAAt(54, 80)
+		diffAbs := func(a, b uint8) int {
+			if a > b {
+				return int(a - b)
+			}
+			return int(b - a)
+		}
+		if diffAbs(baseLeft.R, decalLeft.R) > 3 || diffAbs(baseLeft.G, decalLeft.G) > 3 || diffAbs(baseLeft.B, decalLeft.B) > 3 {
+			t.Fatalf("%s 未涂抹区域肤色受面妆贴图 Alpha 污染: base=%v decal=%v", name, baseLeft, decalLeft)
+		}
+		// 右半区域 (x=106, y=80) 已涂抹蓝色面妆：B 通道应显著高于 R 通道
+		decalRight := imgDecal.RGBAAt(106, 80)
+		if int(decalRight.B) <= int(decalRight.R)+40 {
+			t.Fatalf("%s 已涂抹区域未正确叠加面妆颜色: right=%v", name, decalRight)
+		}
+	}
+
+	checkBackend("software", NewSoftwareRenderer())
+	checkBackend("default", NewRenderer())
 }
 
 func loadEnvGamePathForRenderTest(t *testing.T) string {
@@ -297,10 +391,40 @@ func TestLiveClientRenderBenchmarkAndPreview(t *testing.T) {
 				save("weapon_w0101.png", im)
 			}
 		}
-		// 中原女脸部特写（复现并验证脸部与刘海渲染）
+		// 猫魅女面部与发丝近景特写
+		headMiqCam := DefaultCamera()
+		headMiqCam.Target = [3]float32{0, sc.BoundsMax[1] - 0.16, 0}
+		headMiqCam.Distance = 0.62
+		headMiqCam.Yaw = 0.28
+		headMiqCam.Pitch = 0.04
+		if im, err := r.Render(sc, headMiqCam, RenderOptions{Width: 640, Height: 640, DarkTheme: false}); err == nil {
+			save("miqote_closeup.png", im)
+		}
+		// 猫魅女 .dat 面妆/唇彩/肤色0 试穿验证（确保带面妆时脸部与身体肤色完全一致）
+		if datSc, err := loader.BuildScene(spec, model3d.BuildOptions{
+			TryOn: true,
+			Character: model3d.CharacterConfig{
+				RaceID: 4, TribeID: 7, Female: true, FaceID: 1, HairID: 151, TailID: 3,
+				SkinColorIdx: 0, HairColorIdx: 6, EyeColorIdx: 36,
+				LipEnabled: true, LipColorIdx: 136,
+				FacePaintID: 16, FacePaintColorIdx: 16,
+				FacialFeatures: 0x01,
+			},
+		}); err == nil {
+			datCam := DefaultCamera()
+			datCam.FitScene(datSc)
+			if im, err := r.Render(datSc, datCam, RenderOptions{Width: 960, Height: 960, DarkTheme: true}); err == nil {
+				save("dat_miqote_facepaint.png", im)
+			}
+		}
+		// 中原女脸部特写（复现并验证深发色、脸部法线、眼睛与刘海柔化）
 		if mfSc, err := loader.BuildScene(spec, model3d.BuildOptions{
-			TryOn:     true,
-			Character: model3d.CharacterConfig{RaceID: 1, TribeID: 1, Female: true, FaceID: 1, HairID: 1, SkinColorIdx: 24, HairColorIdx: 120, EyeColorIdx: 36},
+			TryOn: true,
+			Character: model3d.CharacterConfig{
+				RaceID: 1, TribeID: 1, Female: true, FaceID: 1, HairID: 1,
+				SkinColorIdx: 24, HairColorIdx: 120, EyeColorIdx: 36,
+				LipEnabled: true, LipColorIdx: 12,
+			},
 		}); err == nil {
 			headCam := DefaultCamera()
 			headCam.Target = [3]float32{0, mfSc.BoundsMax[1] - 0.14, 0}

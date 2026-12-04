@@ -215,4 +215,31 @@ func TestParseCharaDat(t *testing.T) {
 	if _, err := ParseCharaDat(badMagic); err == nil {
 		t.Fatalf("非 FF14 魔数的文件应拒绝解析")
 	}
+
+	// 右眼为 0 号色时不应被忽略，硌狮族 Byte 20 不应开启唇彩
+	rawOdd := append([]byte(nil), raw...)
+	rawOdd[16+9] = 5  // RightEye = 5
+	rawOdd[16+15] = 0 // LeftEye = 0
+	rawOdd[16+19] |= 0x80
+	binary.LittleEndian.PutUint32(rawOdd[8:12], ComputeCharaDatChecksum(rawOdd[16:]))
+	pOdd, err := ParseCharaDat(rawOdd)
+	if err != nil {
+		t.Fatalf("解析异色瞳 .dat 失败: %v", err)
+	}
+	if !pOdd.Config.OddEyeEnabled || pOdd.Config.EyeColorIdx != 5 || pOdd.Config.LeftEyeColorIdx != 0 || !pOdd.Config.LipEnabled {
+		t.Fatalf("异色瞳含 0 号色或唇彩解析异常: %+v", pOdd.Config)
+	}
+
+	rawHroth := append([]byte(nil), raw...)
+	rawHroth[16+0] = 7  // Race = Hrothgar
+	rawHroth[16+4] = 13 // Tribe = Helions
+	rawHroth[16+19] |= 0x80
+	binary.LittleEndian.PutUint32(rawHroth[8:12], ComputeCharaDatChecksum(rawHroth[16:]))
+	pHroth, err := ParseCharaDat(rawHroth)
+	if err != nil {
+		t.Fatalf("解析硌狮族 .dat 失败: %v", err)
+	}
+	if pHroth.Config.LipEnabled {
+		t.Fatalf("硌狮族不应开启唇彩标志: %+v", pHroth.Config)
+	}
 }

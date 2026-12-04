@@ -98,13 +98,17 @@ func ParseCharaDat(raw []byte) (*CharaDatPreset, error) {
 	facialFeatureColorIdx := int(c[13])
 	eyeLeftIdx := int(c[15])
 	eyeIdx := eyeRightIdx
-	if eyeIdx == 0 && eyeLeftIdx > 0 {
-		eyeIdx = eyeLeftIdx
-	}
+	oddEyeEnabled := eyeLeftIdx != eyeRightIdx
+	// 硌狮族（RaceID=7）将 CustomizeData[20] 用作毛纹而非唇彩
+	lipEnabled := raceID != 7 && (c[19]&0x80) != 0
+	lipColorIdx := int(c[20])
 	tailID := int(c[22])
 	if tailID < 1 {
 		tailID = 1
 	}
+	facePaintID := int(c[24] & 0x7F)
+	facePaintFlipped := (c[24] & 0x80) != 0
+	facePaintColorIdx := int(c[25])
 
 	comment := ""
 	if len(raw) > 48 {
@@ -127,6 +131,13 @@ func ParseCharaDat(raw []byte) (*CharaDatPreset, error) {
 		HighlightsEnabled:     highlightsOn,
 		HighlightColorIdx:     highlightColorIdx,
 		EyeColorIdx:           eyeIdx,
+		OddEyeEnabled:         oddEyeEnabled,
+		LeftEyeColorIdx:       eyeLeftIdx,
+		LipEnabled:            lipEnabled,
+		LipColorIdx:           lipColorIdx,
+		FacePaintID:           facePaintID,
+		FacePaintFlipped:      facePaintFlipped,
+		FacePaintColorIdx:     facePaintColorIdx,
 		FacialFeatures:        facialFeatures,
 		FacialFeatureColorIdx: facialFeatureColorIdx,
 	}.Normalized()

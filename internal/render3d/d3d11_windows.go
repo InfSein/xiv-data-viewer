@@ -6,6 +6,8 @@ import (
 	_ "embed"
 	"fmt"
 	"image"
+	"math"
+	"sort"
 	"sync"
 	"syscall"
 	"unsafe"
@@ -96,12 +98,17 @@ const (
 
 	dxgiFormatR32G32B32A32Float = 2
 	dxgiFormatR32G32B32Float    = 6
+	dxgiFormatR16G16B16A16Float = 10
 	dxgiFormatR32G32Float       = 16
 	dxgiFormatR8G8B8A8Unorm     = 28
+	dxgiFormatR32Typeless       = 39
+	dxgiFormatD32Float          = 40
+	dxgiFormatR32Float          = 41
 	dxgiFormatR32Uint           = 42
 	dxgiFormatD24UnormS8Uint    = 45
 
 	d3d11UsageDefault = 0
+	d3d11UsageDynamic = 2
 	d3d11UsageStaging = 3
 
 	d3d11BindVertexBuffer   = 0x01
@@ -113,8 +120,10 @@ const (
 
 	d3d11ResourceMiscGenerateMips = 0x1
 
-	d3d11CPUAccessRead = 0x20000
-	d3d11MapRead       = 1
+	d3d11CPUAccessWrite  = 0x10000
+	d3d11CPUAccessRead   = 0x20000
+	d3d11MapRead         = 1
+	d3d11MapWriteDiscard = 4
 
 	d3d11PrimitiveTopologyTriangleList = 4
 	d3d11ClearDepth                    = 0x01
@@ -124,11 +133,18 @@ const (
 	d3d11CullNone  = 1
 	d3d11CullBack  = 3
 
+	d3d11ComparisonLess      = 2
 	d3d11ComparisonLessEqual = 4
 	d3d11ComparisonAlways    = 8
 
-	d3d11FilterAnisotropic  = 0x55
-	d3d11TextureAddressWrap = 1
+	d3d11FilterMinMagMipLinear                = 0x15
+	d3d11FilterAnisotropic                    = 0x55
+	d3d11FilterComparisonMinMagLinearMipPoint = 0x94
+	d3d11TextureAddressWrap                   = 1
+	d3d11TextureAddressClamp                  = 3
+	d3d11TextureAddressBorder                 = 4
+
+	shadowMapSize = 1024
 )
 
 type d3dBufferDesc struct {
@@ -248,31 +264,66 @@ type d3dMappedSubresource struct {
 	DepthPitch uint32
 }
 
+type d3dDepthStencilViewDesc struct {
+	Format        uint32
+	ViewDimension uint32 // 3 = D3D11_DSV_DIMENSION_TEXTURE2D
+	Flags         uint32
+	MipSlice      uint32
+}
+
+type d3dShaderResourceViewDesc struct {
+	Format        uint32
+	ViewDimension uint32    // 4 = D3D11_SRV_DIMENSION_TEXTURE2D
+	Params        [4]uint32 // Texture2D: MostDetailedMip, MipLevels
+}
+
 // FrameCB 与 pbr_shader.hlsl register(b0) 字节对齐。
 type gpuFrameCB struct {
-	ViewProj   [16]float32
-	CameraPos  [4]float32
-	CamTarget  [4]float32
-	BoundsInfo [4]float32
-	Viewport   [4]float32
+	ViewProj      [16]float32
+	LightViewProj [16]float32
+	CameraPos     [4]float32
+	CamTarget     [4]float32
+	BoundsInfo    [4]float32
+	Viewport      [4]float32
+	ShadowInfo    [4]float32
+	LightDir      [4]float32
 }
 
 // MaterialCB 与 pbr_shader.hlsl register(b1) 字节对齐。
 type gpuMaterialCB struct {
 	MatFlags       [4]float32
 	TexFlags       [4]float32
+	ExtraTexFlags  [4]float32
 	TintColor      [4]float32
 	SecondaryColor [4]float32
+	DiffuseFactor  [4]float32
 	EmissiveFlags  [4]float32
+	LipColor       [4]float32
+	WhiteEyeColor  [4]float32
+	LeftEyeColor   [4]float32
+	DecalColor     [4]float32
+	OptionColor    [4]float32
 	ColorTable     [96][4]float32
 }
 
+type triDistItem struct {
+	triIdx int
+	distSq float32
+}
+
 type gpuMeshCache struct {
-	vb         uintptr
-	ib         uintptr
-	indexCount uint32
-	mat        *model3d.MaterialData
-	matCBData  gpuMaterialCB
+	vb            uintptr
+	ib            uintptr
+	indexCount    uint32
+	mat           *model3d.MaterialData
+	matCBData     gpuMaterialCB
+	needsSort     bool
+	origIndices   []uint32
+	sortedIndices []uint32
+	triCentroids  [][3]float32
+	sortScratch   []triDistItem
+	lastSortEye   [3]float32
+	hasSorted     bool
 }
 
 type gpuTexEntry struct {
@@ -284,7 +335,7 @@ type gpuTexEntry struct {
 	pixPtr uintptr // 仅当 tex.ID == 0 时用于区分手写测试贴图
 }
 
-// D3D11Renderer 提供纯 Go 零 cgo 的 Direct3D 11 4x MSAA 离屏 PBR 硬件渲染。
+// D3D11Renderer 提供纯 Go 零 cgo 的 Direct3D 11 HDR MSAA + 自阴影离屏 PBR 硬件渲染。
 type D3D11Renderer struct {
 	mu      sync.Mutex
 	device  uintptr
@@ -292,33 +343,49 @@ type D3D11Renderer struct {
 	backend string
 
 	// 管线状态对象
-	bgVS, bgPS         uintptr
-	shadowVS, shadowPS uintptr
-	meshVS, meshPS     uintptr
-	inputLayout        uintptr
-	rsCullBack         uintptr
-	rsCullNone         uintptr
-	dsOpaque           uintptr
-	dsTransparent      uintptr
-	dsDisabled         uintptr
-	blendOpaque        uintptr
-	blendAlpha         uintptr
-	samplerLinear      uintptr
-	frameCB            uintptr
-	materialCB         uintptr
-	dummyWhiteTex      uintptr
-	dummyWhiteSRV      uintptr
+	bgVS, bgPS                     uintptr
+	groundShadowVS, groundShadowPS uintptr
+	shadowVS, shadowPS             uintptr
+	meshVS, meshPS                 uintptr
+	tonemapVS, tonemapPS           uintptr
+	inputLayout                    uintptr
+	rsCullBack                     uintptr
+	rsCullNone                     uintptr
+	rsOverlayBack                  uintptr
+	rsOverlayNone                  uintptr
+	rsShadow                       uintptr
+	dsOpaque                       uintptr
+	dsTransparent                  uintptr
+	dsDisabled                     uintptr
+	blendOpaque                    uintptr
+	blendAlpha                     uintptr
+	blendMultiply                  uintptr
+	samplerLinear                  uintptr
+	samplerShadow                  uintptr
+	samplerClamp                   uintptr
+	frameCB                        uintptr
+	materialCB                     uintptr
+	dummyWhiteTex                  uintptr
+	dummyWhiteSRV                  uintptr
 
-	// 离屏 4x MSAA 渲染目标与读回缓冲
-	rtW, rtH    int
-	msaaSamples uint32
-	msaaColor   uintptr
-	msaaRTV     uintptr
-	msaaDepth   uintptr
-	msaaDSV     uintptr
-	resolveTex  uintptr
-	stagingTex  uintptr
-	outImg      *image.RGBA
+	// 1024x1024 定向自阴影贴图
+	shadowMapTex uintptr
+	shadowDSV    uintptr
+	shadowSRV    uintptr
+
+	// 离屏线性 HDR MSAA + Tonemap 目标与读回缓冲
+	rtW, rtH      int
+	msaaSamples   uint32
+	msaaColor     uintptr
+	msaaRTV       uintptr
+	msaaDepth     uintptr
+	msaaDSV       uintptr
+	hdrResolveTex uintptr
+	hdrResolveSRV uintptr
+	ldrTex        uintptr
+	ldrRTV        uintptr
+	stagingTex    uintptr
+	outImg        *image.RGBA
 
 	// 当前绑定场景的 GPU 几何缓存与贴图 SRV LRU
 	cachedScene *model3d.Scene
@@ -444,28 +511,48 @@ func compileHLSL(source, entry, target string) ([]byte, error) {
 }
 
 func (r *D3D11Renderer) initPipeline() error {
-	// 编译 3 组着色器：背景、脚底接触阴影、主 PBR 网格
-	bgVSCode, err := compileHLSL(pbrShaderSource, "bg_vs", "vs_4_0")
+	if unsafe.Sizeof(model3d.Vertex{}) != 88 {
+		return fmt.Errorf("Vertex 结构体大小异常: %d != 88", unsafe.Sizeof(model3d.Vertex{}))
+	}
+
+	// 编译 5 组 HLSL 5.0 着色器：影棚背景、脚底接触阴影、方向阴影深度、主 PBR、HDR->sRGB 色调映射
+	bgVSCode, err := compileHLSL(pbrShaderSource, "bg_vs", "vs_5_0")
 	if err != nil {
 		return err
 	}
-	bgPSCode, err := compileHLSL(pbrShaderSource, "bg_ps", "ps_4_0")
+	bgPSCode, err := compileHLSL(pbrShaderSource, "bg_ps", "ps_5_0")
 	if err != nil {
 		return err
 	}
-	shVSCode, err := compileHLSL(pbrShaderSource, "shadow_vs", "vs_4_0")
+	gsVSCode, err := compileHLSL(pbrShaderSource, "ground_shadow_vs", "vs_5_0")
 	if err != nil {
 		return err
 	}
-	shPSCode, err := compileHLSL(pbrShaderSource, "shadow_ps", "ps_4_0")
+	gsPSCode, err := compileHLSL(pbrShaderSource, "ground_shadow_ps", "ps_5_0")
 	if err != nil {
 		return err
 	}
-	meshVSCode, err := compileHLSL(pbrShaderSource, "mesh_vs", "vs_4_0")
+	shVSCode, err := compileHLSL(pbrShaderSource, "shadow_vs", "vs_5_0")
 	if err != nil {
 		return err
 	}
-	meshPSCode, err := compileHLSL(pbrShaderSource, "mesh_ps", "ps_4_0")
+	shPSCode, err := compileHLSL(pbrShaderSource, "shadow_ps", "ps_5_0")
+	if err != nil {
+		return err
+	}
+	meshVSCode, err := compileHLSL(pbrShaderSource, "mesh_vs", "vs_5_0")
+	if err != nil {
+		return err
+	}
+	meshPSCode, err := compileHLSL(pbrShaderSource, "mesh_ps", "ps_5_0")
+	if err != nil {
+		return err
+	}
+	tmVSCode, err := compileHLSL(pbrShaderSource, "tonemap_vs", "vs_5_0")
+	if err != nil {
+		return err
+	}
+	tmPSCode, err := compileHLSL(pbrShaderSource, "tonemap_ps", "ps_5_0")
 	if err != nil {
 		return err
 	}
@@ -490,6 +577,12 @@ func (r *D3D11Renderer) initPipeline() error {
 	if err := createPS(bgPSCode, &r.bgPS); err != nil {
 		return err
 	}
+	if err := createVS(gsVSCode, &r.groundShadowVS); err != nil {
+		return err
+	}
+	if err := createPS(gsPSCode, &r.groundShadowPS); err != nil {
+		return err
+	}
 	if err := createVS(shVSCode, &r.shadowVS); err != nil {
 		return err
 	}
@@ -502,28 +595,37 @@ func (r *D3D11Renderer) initPipeline() error {
 	if err := createPS(meshPSCode, &r.meshPS); err != nil {
 		return err
 	}
+	if err := createVS(tmVSCode, &r.tonemapVS); err != nil {
+		return err
+	}
+	if err := createPS(tmPSCode, &r.tonemapPS); err != nil {
+		return err
+	}
 
-	// 顶点输入布局（与 model3d.Vertex 64 字节结构体逐字段对齐）
+	// 顶点输入布局（与 model3d.Vertex 88 字节结构体 7 字段逐字节对齐）
 	semPos, _ := syscall.BytePtrFromString("POSITION")
 	semNorm, _ := syscall.BytePtrFromString("NORMAL")
+	semBinorm, _ := syscall.BytePtrFromString("BINORMAL")
 	semTan, _ := syscall.BytePtrFromString("TANGENT")
 	semUV, _ := syscall.BytePtrFromString("TEXCOORD")
 	semCol, _ := syscall.BytePtrFromString("COLOR")
-	elems := [5]d3dInputElementDesc{
+	elems := [7]d3dInputElementDesc{
 		{SemanticName: uintptr(unsafe.Pointer(semPos)), Format: dxgiFormatR32G32B32Float, AlignedByteOffset: 0},
 		{SemanticName: uintptr(unsafe.Pointer(semNorm)), Format: dxgiFormatR32G32B32Float, AlignedByteOffset: 12},
-		{SemanticName: uintptr(unsafe.Pointer(semTan)), Format: dxgiFormatR32G32B32A32Float, AlignedByteOffset: 24},
-		{SemanticName: uintptr(unsafe.Pointer(semUV)), Format: dxgiFormatR32G32Float, AlignedByteOffset: 40},
-		{SemanticName: uintptr(unsafe.Pointer(semCol)), Format: dxgiFormatR32G32B32A32Float, AlignedByteOffset: 48},
+		{SemanticName: uintptr(unsafe.Pointer(semBinorm)), Format: dxgiFormatR32G32B32A32Float, AlignedByteOffset: 24},
+		{SemanticName: uintptr(unsafe.Pointer(semTan)), Format: dxgiFormatR32G32B32A32Float, AlignedByteOffset: 40},
+		{SemanticName: uintptr(unsafe.Pointer(semUV)), SemanticIndex: 0, Format: dxgiFormatR32G32Float, AlignedByteOffset: 56},
+		{SemanticName: uintptr(unsafe.Pointer(semUV)), SemanticIndex: 1, Format: dxgiFormatR32G32Float, AlignedByteOffset: 64},
+		{SemanticName: uintptr(unsafe.Pointer(semCol)), Format: dxgiFormatR32G32B32A32Float, AlignedByteOffset: 72},
 	}
 	if hr := comCall(r.device, devCreateInputLayout,
-		uintptr(unsafe.Pointer(&elems[0])), 5,
+		uintptr(unsafe.Pointer(&elems[0])), 7,
 		uintptr(unsafe.Pointer(&meshVSCode[0])), uintptr(len(meshVSCode)),
 		uintptr(unsafe.Pointer(&r.inputLayout))); hrFailed(hr) {
 		return fmt.Errorf("CreateInputLayout 失败: 0x%x", uint32(hr))
 	}
 
-	// 光栅化状态：单面（背面剔除）与双面（不剔除），右手系 CCW 为正面
+	// 光栅化状态：常规单双面、轻偏移叠加层、阴影深度偏移
 	rsBack := d3dRasterizerDesc{
 		FillMode:              d3d11FillSolid,
 		CullMode:              d3d11CullBack,
@@ -539,13 +641,36 @@ func (r *D3D11Renderer) initPipeline() error {
 	if hr := comCall(r.device, devCreateRasterizerState, uintptr(unsafe.Pointer(&rsNone)), uintptr(unsafe.Pointer(&r.rsCullNone))); hrFailed(hr) {
 		return fmt.Errorf("CreateRasterizerState(none) 失败: 0x%x", uint32(hr))
 	}
+	rsOvBack := rsBack
+	rsOvBack.DepthBias = -48
+	rsOvBack.SlopeScaledDepthBias = -1.2
+	if hr := comCall(r.device, devCreateRasterizerState, uintptr(unsafe.Pointer(&rsOvBack)), uintptr(unsafe.Pointer(&r.rsOverlayBack))); hrFailed(hr) {
+		return fmt.Errorf("CreateRasterizerState(ovBack) 失败: 0x%x", uint32(hr))
+	}
+	rsOvNone := rsOvBack
+	rsOvNone.CullMode = d3d11CullNone
+	if hr := comCall(r.device, devCreateRasterizerState, uintptr(unsafe.Pointer(&rsOvNone)), uintptr(unsafe.Pointer(&r.rsOverlayNone))); hrFailed(hr) {
+		return fmt.Errorf("CreateRasterizerState(ovNone) 失败: 0x%x", uint32(hr))
+	}
+	rsShad := d3dRasterizerDesc{
+		FillMode:              d3d11FillSolid,
+		CullMode:              d3d11CullNone,
+		FrontCounterClockwise: 1,
+		DepthBias:             1200,
+		DepthBiasClamp:        0.015,
+		SlopeScaledDepthBias:  1.8,
+		DepthClipEnable:       1,
+	}
+	if hr := comCall(r.device, devCreateRasterizerState, uintptr(unsafe.Pointer(&rsShad)), uintptr(unsafe.Pointer(&r.rsShadow))); hrFailed(hr) {
+		return fmt.Errorf("CreateRasterizerState(shadow) 失败: 0x%x", uint32(hr))
+	}
 
-	// 深度模板状态：不透明（读写）、半透明（只读不写）、背景（关闭）
+	// 深度模板状态：不透明（读写）、半透明（只读不写）、背景/后处理（关闭）
 	dsOpaque := d3dDepthStencilDesc{DepthEnable: 1, DepthWriteMask: 1, DepthFunc: d3d11ComparisonLessEqual}
 	if hr := comCall(r.device, devCreateDepthStencilState, uintptr(unsafe.Pointer(&dsOpaque)), uintptr(unsafe.Pointer(&r.dsOpaque))); hrFailed(hr) {
 		return fmt.Errorf("CreateDepthStencilState(opaque) 失败: 0x%x", uint32(hr))
 	}
-	dsTrans := d3dDepthStencilDesc{DepthEnable: 1, DepthWriteMask: 0, DepthFunc: d3d11ComparisonLessEqual}
+	dsTrans := d3dDepthStencilDesc{DepthEnable: 1, DepthWriteMask: 0, DepthFunc: d3d11ComparisonLess}
 	if hr := comCall(r.device, devCreateDepthStencilState, uintptr(unsafe.Pointer(&dsTrans)), uintptr(unsafe.Pointer(&r.dsTransparent))); hrFailed(hr) {
 		return fmt.Errorf("CreateDepthStencilState(trans) 失败: 0x%x", uint32(hr))
 	}
@@ -554,7 +679,7 @@ func (r *D3D11Renderer) initPipeline() error {
 		return fmt.Errorf("CreateDepthStencilState(off) 失败: 0x%x", uint32(hr))
 	}
 
-	// 混合状态：不透明 & 标准 Alpha 混合
+	// 混合状态：不透明、标准 Alpha 混合、正片叠底混合（保留目标 Alpha）
 	var bOpaque d3dBlendDesc
 	bOpaque.RenderTarget[0].RenderTargetWriteMask = 0x0F
 	if hr := comCall(r.device, devCreateBlendState, uintptr(unsafe.Pointer(&bOpaque)), uintptr(unsafe.Pointer(&r.blendOpaque))); hrFailed(hr) {
@@ -563,8 +688,8 @@ func (r *D3D11Renderer) initPipeline() error {
 	var bAlpha d3dBlendDesc
 	bAlpha.RenderTarget[0] = d3dRenderTargetBlendDesc{
 		BlendEnable:           1,
-		SrcBlend:              5, // D3D11_BLEND_SRC_ALPHA
-		DestBlend:             6, // D3D11_BLEND_INV_SRC_ALPHA
+		SrcBlend:              5, // SRC_ALPHA
+		DestBlend:             6, // INV_SRC_ALPHA
 		BlendOp:               1, // ADD
 		SrcBlendAlpha:         2, // ONE
 		DestBlendAlpha:        6, // INV_SRC_ALPHA
@@ -574,8 +699,22 @@ func (r *D3D11Renderer) initPipeline() error {
 	if hr := comCall(r.device, devCreateBlendState, uintptr(unsafe.Pointer(&bAlpha)), uintptr(unsafe.Pointer(&r.blendAlpha))); hrFailed(hr) {
 		return fmt.Errorf("CreateBlendState(alpha) 失败: 0x%x", uint32(hr))
 	}
+	var bMul d3dBlendDesc
+	bMul.RenderTarget[0] = d3dRenderTargetBlendDesc{
+		BlendEnable:           1,
+		SrcBlend:              9, // DEST_COLOR
+		DestBlend:             1, // ZERO
+		BlendOp:               1, // ADD
+		SrcBlendAlpha:         1, // ZERO
+		DestBlendAlpha:        2, // ONE
+		BlendOpAlpha:          1,
+		RenderTargetWriteMask: 0x07, // 仅调制 HDR RGB，不破坏目标 Alpha
+	}
+	if hr := comCall(r.device, devCreateBlendState, uintptr(unsafe.Pointer(&bMul)), uintptr(unsafe.Pointer(&r.blendMultiply))); hrFailed(hr) {
+		return fmt.Errorf("CreateBlendState(multiply) 失败: 0x%x", uint32(hr))
+	}
 
-	// 各向异性过滤采样器（16x 各向异性 + 完整 GPU Mipmap 链，彻底消除纹理噪点与闪烁）
+	// 采样器：16x 各向异性 Wrap、PCF 阴影比较、Clamp 线性后处理
 	samp := d3dSamplerDesc{
 		Filter:         d3d11FilterAnisotropic,
 		AddressU:       d3d11TextureAddressWrap,
@@ -587,7 +726,51 @@ func (r *D3D11Renderer) initPipeline() error {
 		MaxLOD:         3.4028235e+38,
 	}
 	if hr := comCall(r.device, devCreateSamplerState, uintptr(unsafe.Pointer(&samp)), uintptr(unsafe.Pointer(&r.samplerLinear))); hrFailed(hr) {
-		return fmt.Errorf("CreateSamplerState 失败: 0x%x", uint32(hr))
+		return fmt.Errorf("CreateSamplerState(linear) 失败: 0x%x", uint32(hr))
+	}
+	sampSh := d3dSamplerDesc{
+		Filter:         d3d11FilterComparisonMinMagLinearMipPoint,
+		AddressU:       d3d11TextureAddressBorder,
+		AddressV:       d3d11TextureAddressBorder,
+		AddressW:       d3d11TextureAddressBorder,
+		MaxAnisotropy:  1,
+		ComparisonFunc: d3d11ComparisonLessEqual,
+		BorderColor:    [4]float32{1, 1, 1, 1},
+		MaxLOD:         3.4028235e+38,
+	}
+	if hr := comCall(r.device, devCreateSamplerState, uintptr(unsafe.Pointer(&sampSh)), uintptr(unsafe.Pointer(&r.samplerShadow))); hrFailed(hr) {
+		return fmt.Errorf("CreateSamplerState(shadow) 失败: 0x%x", uint32(hr))
+	}
+	sampClamp := d3dSamplerDesc{
+		Filter:         d3d11FilterMinMagMipLinear,
+		AddressU:       d3d11TextureAddressClamp,
+		AddressV:       d3d11TextureAddressClamp,
+		AddressW:       d3d11TextureAddressClamp,
+		MaxAnisotropy:  1,
+		ComparisonFunc: d3d11ComparisonAlways,
+		MaxLOD:         3.4028235e+38,
+	}
+	if hr := comCall(r.device, devCreateSamplerState, uintptr(unsafe.Pointer(&sampClamp)), uintptr(unsafe.Pointer(&r.samplerClamp))); hrFailed(hr) {
+		return fmt.Errorf("CreateSamplerState(clamp) 失败: 0x%x", uint32(hr))
+	}
+
+	// 1024x1024 方向自阴影贴图
+	smDesc := d3dTexture2DDesc{
+		Width: shadowMapSize, Height: shadowMapSize, MipLevels: 1, ArraySize: 1,
+		Format: dxgiFormatR32Typeless, SampleCount: 1,
+		Usage:     d3d11UsageDefault,
+		BindFlags: d3d11BindDepthStencil | d3d11BindShaderResource,
+	}
+	if hr := comCall(r.device, devCreateTexture2D, uintptr(unsafe.Pointer(&smDesc)), 0, uintptr(unsafe.Pointer(&r.shadowMapTex))); hrFailed(hr) {
+		return fmt.Errorf("CreateTexture2D(shadowMap) 失败: 0x%x", uint32(hr))
+	}
+	smDSVDesc := d3dDepthStencilViewDesc{Format: dxgiFormatD32Float, ViewDimension: 3}
+	if hr := comCall(r.device, devCreateDepthStencilView, r.shadowMapTex, uintptr(unsafe.Pointer(&smDSVDesc)), uintptr(unsafe.Pointer(&r.shadowDSV))); hrFailed(hr) {
+		return fmt.Errorf("CreateDepthStencilView(shadowMap) 失败: 0x%x", uint32(hr))
+	}
+	smSRVDesc := d3dShaderResourceViewDesc{Format: dxgiFormatR32Float, ViewDimension: 4, Params: [4]uint32{0, 1, 0, 0}}
+	if hr := comCall(r.device, devCreateShaderResourceView, r.shadowMapTex, uintptr(unsafe.Pointer(&smSRVDesc)), uintptr(unsafe.Pointer(&r.shadowSRV))); hrFailed(hr) {
+		return fmt.Errorf("CreateSRV(shadowMap) 失败: 0x%x", uint32(hr))
 	}
 
 	// Constant Buffers (FrameCB & MaterialCB)
@@ -608,7 +791,7 @@ func (r *D3D11Renderer) initPipeline() error {
 		return fmt.Errorf("CreateBuffer(MaterialCB) 失败: 0x%x", uint32(hr))
 	}
 
-	// 1x1 白色占位纹理（绑定未启用的贴图槽，防止警告）
+	// 1x1 白色占位纹理
 	whitePix := [4]byte{255, 255, 255, 255}
 	wDesc := d3dTexture2DDesc{
 		Width: 1, Height: 1, MipLevels: 1, ArraySize: 1,
@@ -633,16 +816,23 @@ func (r *D3D11Renderer) ensureRenderTargets(w, h int) error {
 	comFree(&r.msaaColor)
 	comFree(&r.msaaDSV)
 	comFree(&r.msaaDepth)
-	comFree(&r.resolveTex)
+	comFree(&r.hdrResolveSRV)
+	comFree(&r.hdrResolveTex)
+	comFree(&r.ldrRTV)
+	comFree(&r.ldrTex)
 	comFree(&r.stagingTex)
 
 	samples := r.msaaSamples
-	// 优先尝试 8x MSAA，若驱动不支持自动依次降级 4x -> 1x
+	// 线性 HDR 渲染目标 (R16G16B16A16_FLOAT)：优先 8x MSAA，驱动不支持自动降级 4x -> 1x
 	for {
+		bind := uint32(d3d11BindRenderTarget)
+		if samples == 1 {
+			bind |= d3d11BindShaderResource
+		}
 		cDesc := d3dTexture2DDesc{
 			Width: uint32(w), Height: uint32(h), MipLevels: 1, ArraySize: 1,
-			Format: dxgiFormatR8G8B8A8Unorm, SampleCount: samples,
-			Usage: d3d11UsageDefault, BindFlags: d3d11BindRenderTarget,
+			Format: dxgiFormatR16G16B16A16Float, SampleCount: samples,
+			Usage: d3d11UsageDefault, BindFlags: bind,
 		}
 		hr := comCall(r.device, devCreateTexture2D, uintptr(unsafe.Pointer(&cDesc)), 0, uintptr(unsafe.Pointer(&r.msaaColor)))
 		if !hrFailed(hr) {
@@ -658,10 +848,10 @@ func (r *D3D11Renderer) ensureRenderTargets(w, h int) error {
 			r.msaaSamples = 1
 			continue
 		}
-		return fmt.Errorf("CreateTexture2D(color) 失败: 0x%x", uint32(hr))
+		return fmt.Errorf("CreateTexture2D(hdrColor) 失败: 0x%x", uint32(hr))
 	}
 	if hr := comCall(r.device, devCreateRenderTargetView, r.msaaColor, 0, uintptr(unsafe.Pointer(&r.msaaRTV))); hrFailed(hr) {
-		return fmt.Errorf("CreateRenderTargetView 失败: 0x%x", uint32(hr))
+		return fmt.Errorf("CreateRenderTargetView(hdr) 失败: 0x%x", uint32(hr))
 	}
 
 	dDesc := d3dTexture2DDesc{
@@ -676,15 +866,33 @@ func (r *D3D11Renderer) ensureRenderTargets(w, h int) error {
 		return fmt.Errorf("CreateDepthStencilView 失败: 0x%x", uint32(hr))
 	}
 
+	hdrSrcTex := r.msaaColor
 	if samples > 1 {
 		resDesc := d3dTexture2DDesc{
 			Width: uint32(w), Height: uint32(h), MipLevels: 1, ArraySize: 1,
-			Format: dxgiFormatR8G8B8A8Unorm, SampleCount: 1,
-			Usage: d3d11UsageDefault,
+			Format: dxgiFormatR16G16B16A16Float, SampleCount: 1,
+			Usage: d3d11UsageDefault, BindFlags: d3d11BindShaderResource,
 		}
-		if hr := comCall(r.device, devCreateTexture2D, uintptr(unsafe.Pointer(&resDesc)), 0, uintptr(unsafe.Pointer(&r.resolveTex))); hrFailed(hr) {
-			return fmt.Errorf("CreateTexture2D(resolve) 失败: 0x%x", uint32(hr))
+		if hr := comCall(r.device, devCreateTexture2D, uintptr(unsafe.Pointer(&resDesc)), 0, uintptr(unsafe.Pointer(&r.hdrResolveTex))); hrFailed(hr) {
+			return fmt.Errorf("CreateTexture2D(hdrResolve) 失败: 0x%x", uint32(hr))
 		}
+		hdrSrcTex = r.hdrResolveTex
+	}
+	if hr := comCall(r.device, devCreateShaderResourceView, hdrSrcTex, 0, uintptr(unsafe.Pointer(&r.hdrResolveSRV))); hrFailed(hr) {
+		return fmt.Errorf("CreateSRV(hdrResolve) 失败: 0x%x", uint32(hr))
+	}
+
+	// Tonemap 后输出 sRGB R8G8B8A8 目标及 CPU 读回 Staging
+	ldrDesc := d3dTexture2DDesc{
+		Width: uint32(w), Height: uint32(h), MipLevels: 1, ArraySize: 1,
+		Format: dxgiFormatR8G8B8A8Unorm, SampleCount: 1,
+		Usage: d3d11UsageDefault, BindFlags: d3d11BindRenderTarget,
+	}
+	if hr := comCall(r.device, devCreateTexture2D, uintptr(unsafe.Pointer(&ldrDesc)), 0, uintptr(unsafe.Pointer(&r.ldrTex))); hrFailed(hr) {
+		return fmt.Errorf("CreateTexture2D(ldr) 失败: 0x%x", uint32(hr))
+	}
+	if hr := comCall(r.device, devCreateRenderTargetView, r.ldrTex, 0, uintptr(unsafe.Pointer(&r.ldrRTV))); hrFailed(hr) {
+		return fmt.Errorf("CreateRenderTargetView(ldr) 失败: 0x%x", uint32(hr))
 	}
 
 	stDesc := d3dTexture2DDesc{
@@ -735,23 +943,50 @@ func (r *D3D11Renderer) ensureSceneUploaded(scene *model3d.Scene) error {
 		if hr := comCall(r.device, devCreateBuffer, uintptr(unsafe.Pointer(&vbDesc)), uintptr(unsafe.Pointer(&vbInit)), uintptr(unsafe.Pointer(&vb))); hrFailed(hr) {
 			continue
 		}
+		needsSort := m.Material != nil && m.Material.NeedsBackToFrontSort && len(m.Indices) >= 3
+		ibUsage := uint32(d3d11UsageDefault)
+		var ibCPU uint32
+		if needsSort {
+			ibUsage = d3d11UsageDynamic
+			ibCPU = d3d11CPUAccessWrite
+		}
 		ibDesc := d3dBufferDesc{
-			ByteWidth: uint32(len(m.Indices)) * 4,
-			Usage:     d3d11UsageDefault,
-			BindFlags: d3d11BindIndexBuffer,
+			ByteWidth:      uint32(len(m.Indices)) * 4,
+			Usage:          ibUsage,
+			BindFlags:      d3d11BindIndexBuffer,
+			CPUAccessFlags: ibCPU,
 		}
 		ibInit := d3dSubresourceData{SysMem: uintptr(unsafe.Pointer(&m.Indices[0]))}
 		if hr := comCall(r.device, devCreateBuffer, uintptr(unsafe.Pointer(&ibDesc)), uintptr(unsafe.Pointer(&ibInit)), uintptr(unsafe.Pointer(&ib))); hrFailed(hr) {
 			comFree(&vb)
 			continue
 		}
-		r.cachedMesh = append(r.cachedMesh, gpuMeshCache{
+		gm := gpuMeshCache{
 			vb:         vb,
 			ib:         ib,
 			indexCount: uint32(len(m.Indices)),
 			mat:        m.Material,
 			matCBData:  buildMaterialCB(m.Material),
-		})
+			needsSort:  needsSort,
+		}
+		if needsSort {
+			nTris := len(m.Indices) / 3
+			gm.origIndices = append([]uint32(nil), m.Indices...)
+			gm.sortedIndices = make([]uint32, len(m.Indices))
+			gm.triCentroids = make([][3]float32, nTris)
+			gm.sortScratch = make([]triDistItem, nTris)
+			for t := 0; t < nTris; t++ {
+				p0 := m.Vertices[m.Indices[t*3+0]].Pos
+				p1 := m.Vertices[m.Indices[t*3+1]].Pos
+				p2 := m.Vertices[m.Indices[t*3+2]].Pos
+				gm.triCentroids[t] = [3]float32{
+					(p0[0] + p1[0] + p2[0]) / 3.0,
+					(p0[1] + p1[1] + p2[1]) / 3.0,
+					(p0[2] + p1[2] + p2[2]) / 3.0,
+				}
+			}
+		}
+		r.cachedMesh = append(r.cachedMesh, gm)
 	}
 	return nil
 }
@@ -759,11 +994,13 @@ func (r *D3D11Renderer) ensureSceneUploaded(scene *model3d.Scene) error {
 func buildMaterialCB(m *model3d.MaterialData) gpuMaterialCB {
 	var cb gpuMaterialCB
 	if m == nil {
+		cb.ExtraTexFlags = [4]float32{0, 1, 0.7, 0}
 		cb.TintColor = [4]float32{0.8, 0.8, 0.8, 1.0}
 		cb.SecondaryColor = [4]float32{0.8, 0.8, 0.8, 0.5}
+		cb.DiffuseFactor = [4]float32{1, 1, 1, 0}
 		return cb
 	}
-	var hasCT, matMode, hasDiff, hasNorm, maskMode, hasIdx, alphaTest float32
+	var hasCT, matMode, hasDiff, hasNorm, maskMode, hasIdx, hasDecal, alphaTest, isMul float32
 	if m.HasColorTable {
 		hasCT = 1
 	}
@@ -790,14 +1027,35 @@ func buildMaterialCB(m *model3d.MaterialData) gpuMaterialCB {
 	if m.IndexTex != nil {
 		hasIdx = 1
 	}
+	if m.DecalTex != nil {
+		hasDecal = 1
+	}
 	if m.AlphaTest {
 		alphaTest = 1
 	}
+	if m.IsMultiplyBlend {
+		isMul = 1
+	}
+	normScale := m.NormalScale
+	if normScale <= 0 {
+		normScale = 1.0
+	}
+	df := m.DiffuseFactor
+	if df[0] == 0 && df[1] == 0 && df[2] == 0 {
+		df = [3]float32{1, 1, 1}
+	}
 	cb.MatFlags = [4]float32{float32(m.ShaderKind), hasCT, float32(m.ColorTableRows), matMode}
 	cb.TexFlags = [4]float32{hasDiff, hasNorm, maskMode, hasIdx}
+	cb.ExtraTexFlags = [4]float32{hasDecal, normScale, m.LipRoughnessScale, float32(m.HairPass)}
 	cb.TintColor = [4]float32{m.TintColor[0], m.TintColor[1], m.TintColor[2], m.Opacity}
 	cb.SecondaryColor = [4]float32{m.SecondaryColor[0], m.SecondaryColor[1], m.SecondaryColor[2], m.AlphaThreshold}
+	cb.DiffuseFactor = [4]float32{df[0], df[1], df[2], m.AlphaOffset}
 	cb.EmissiveFlags = [4]float32{m.EmissiveFactor[0], m.EmissiveFactor[1], m.EmissiveFactor[2], alphaTest}
+	cb.LipColor = m.LipColor
+	cb.WhiteEyeColor = [4]float32{m.WhiteEyeColor[0], m.WhiteEyeColor[1], m.WhiteEyeColor[2], m.IrisThickness}
+	cb.LeftEyeColor = [4]float32{m.LeftEyeColor[0], m.LeftEyeColor[1], m.LeftEyeColor[2], m.IrisOptionColorRate}
+	cb.DecalColor = m.DecalColor
+	cb.OptionColor = [4]float32{m.OptionColor[0], m.OptionColor[1], m.OptionColor[2], isMul}
 
 	for row := 0; row < 32; row++ {
 		ct := m.ColorTable[row]
@@ -918,6 +1176,40 @@ func (r *D3D11Renderer) getTextureSRV(tex *model3d.TextureData) uintptr {
 	return srv
 }
 
+func (r *D3D11Renderer) sortDynamicIndicesIfNeeded(gm *gpuMeshCache, eye [3]float32) {
+	if !gm.needsSort || len(gm.triCentroids) == 0 {
+		return
+	}
+	dx := eye[0] - gm.lastSortEye[0]
+	dy := eye[1] - gm.lastSortEye[1]
+	dz := eye[2] - gm.lastSortEye[2]
+	if gm.hasSorted && dx*dx+dy*dy+dz*dz < 1e-4 {
+		return
+	}
+	for t, c := range gm.triCentroids {
+		vx, vy, vz := c[0]-eye[0], c[1]-eye[1], c[2]-eye[2]
+		gm.sortScratch[t] = triDistItem{triIdx: t, distSq: vx*vx + vy*vy + vz*vz}
+	}
+	sort.Slice(gm.sortScratch, func(i, j int) bool {
+		return gm.sortScratch[i].distSq > gm.sortScratch[j].distSq
+	})
+	for outT, item := range gm.sortScratch {
+		src := item.triIdx * 3
+		dst := outT * 3
+		gm.sortedIndices[dst+0] = gm.origIndices[src+0]
+		gm.sortedIndices[dst+1] = gm.origIndices[src+1]
+		gm.sortedIndices[dst+2] = gm.origIndices[src+2]
+	}
+	var mapped d3dMappedSubresource
+	if hr := comCall(r.ctx, ctxMap, gm.ib, 0, d3d11MapWriteDiscard, 0, uintptr(unsafe.Pointer(&mapped))); !hrFailed(hr) {
+		dst := unsafe.Slice((*uint32)(ptrOf(mapped.Data)), len(gm.sortedIndices))
+		copy(dst, gm.sortedIndices)
+		comCall(r.ctx, ctxUnmap, gm.ib, 0)
+		gm.lastSortEye = eye
+		gm.hasSorted = true
+	}
+}
+
 // Render 使用 Direct3D 11 离屏渲染完整 3D 场景并返回 RGBA 像素图（每次调用返回独立像素副本以安全交给 ui.Bitmap.Update）。
 func (r *D3D11Renderer) Render(scene *model3d.Scene, cam OrbitCamera, opts RenderOptions) (*image.RGBA, error) {
 	r.mu.Lock()
@@ -933,24 +1225,14 @@ func (r *D3D11Renderer) Render(scene *model3d.Scene, cam OrbitCamera, opts Rende
 		return nil, err
 	}
 
-	// 设置渲染目标与视口
-	comCall(r.ctx, ctxOMSetRenderTargets, 1, uintptr(unsafe.Pointer(&r.msaaRTV)), r.msaaDSV)
-	vp := d3dViewport{Width: float32(w), Height: float32(h), MaxDepth: 1.0}
-	comCall(r.ctx, ctxRSSetViewports, 1, uintptr(unsafe.Pointer(&vp)))
-
-	clearCol := [4]float32{0.93, 0.94, 0.96, 1.0}
-	if opts.DarkTheme {
-		clearCol = [4]float32{0.12, 0.13, 0.16, 1.0}
-	}
-	comCall(r.ctx, ctxClearRenderTargetView, r.msaaRTV, uintptr(unsafe.Pointer(&clearCol[0])))
-	comCall(r.ctx, ctxClearDepthStencilView, r.msaaDSV, d3d11ClearDepth|d3d11ClearStencil, uintptr(0x3f800000), 0) // 1.0f
-
-	// 更新每帧相机 ConstantBuffer
+	// 计算相机与 1024x1024 主光定向阴影矩阵
 	radius := float32(1.0)
+	center := [3]float32{0, 0.85, 0}
 	groundCenter := [3]float32{0, 0, 0}
 	shadowR := float32(0.75)
 	if scene != nil {
-		radius = scene.Radius
+		radius = max(scene.Radius, 0.35)
+		center = scene.Center
 		groundCenter = [3]float32{scene.Center[0], scene.BoundsMin[1], scene.Center[2]}
 		dx := scene.BoundsMax[0] - scene.BoundsMin[0]
 		dz := scene.BoundsMax[2] - scene.BoundsMin[2]
@@ -958,23 +1240,116 @@ func (r *D3D11Renderer) Render(scene *model3d.Scene, cam OrbitCamera, opts Rende
 	}
 	_, _, viewProj := cam.ViewProj(w, h, radius)
 	eye := cam.EyePos()
-	var darkF float32
+
+	camFwd := norm3(sub3(cam.Target, eye))
+	worldUp := [3]float32{0, 1, 0}
+	if math.Abs(float64(camFwd[1])) > 0.96 {
+		worldUp = [3]float32{0, 0, 1}
+	}
+	camRight := norm3(cross3(camFwd, worldUp))
+	camUp := cross3(camRight, camFwd)
+	camFront := [3]float32{-camFwd[0], -camFwd[1], -camFwd[2]}
+	lightDir := norm3([3]float32{
+		camFront[0]*0.68 + camRight[0]*0.48 + camUp[0]*0.55,
+		camFront[1]*0.68 + camRight[1]*0.48 + camUp[1]*0.55,
+		camFront[2]*0.68 + camRight[2]*0.48 + camUp[2]*0.55,
+	})
+	orthoExt := max(radius*1.20, 0.55)
+	lightPos := [3]float32{
+		center[0] + lightDir[0]*orthoExt*3.2,
+		center[1] + lightDir[1]*orthoExt*3.2,
+		center[2] + lightDir[2]*orthoExt*3.2,
+	}
+	lightUp := [3]float32{0, 1, 0}
+	if math.Abs(float64(lightDir[1])) > 0.96 {
+		lightUp = [3]float32{0, 0, 1}
+	}
+	lightView := LookAtRH(lightPos, center, lightUp)
+	lightProj := OrthoRHZO(-orthoExt, orthoExt, -orthoExt, orthoExt, 0.05, orthoExt*6.4)
+	lightVP := lightProj.Mul(lightView)
+
+	var darkF, transBGF, hasShadowF float32
 	if opts.DarkTheme {
 		darkF = 1
 	}
+	if opts.TransparentBG {
+		transBGF = 1
+	}
+	if scene != nil && len(r.cachedMesh) > 0 {
+		hasShadowF = 1
+	}
 	fcb := gpuFrameCB{
-		ViewProj:   viewProj,
-		CameraPos:  [4]float32{eye[0], eye[1], eye[2], darkF},
-		CamTarget:  [4]float32{cam.Target[0], cam.Target[1], cam.Target[2], 0},
-		BoundsInfo: [4]float32{groundCenter[0], groundCenter[1], groundCenter[2], shadowR},
-		Viewport:   [4]float32{float32(w), float32(h), 1.0 / float32(w), 1.0 / float32(h)},
+		ViewProj:      viewProj,
+		LightViewProj: lightVP,
+		CameraPos:     [4]float32{eye[0], eye[1], eye[2], darkF},
+		CamTarget:     [4]float32{cam.Target[0], cam.Target[1], cam.Target[2], transBGF},
+		BoundsInfo:    [4]float32{groundCenter[0], groundCenter[1], groundCenter[2], shadowR},
+		Viewport:      [4]float32{float32(w), float32(h), 1.0 / float32(w), 1.0 / float32(h)},
+		ShadowInfo:    [4]float32{1.0 / float32(shadowMapSize), 0.0014, 0.56, hasShadowF},
+		LightDir:      [4]float32{lightDir[0], lightDir[1], lightDir[2], 0},
 	}
 	comCall(r.ctx, ctxUpdateSubresource, r.frameCB, 0, 0, uintptr(unsafe.Pointer(&fcb)), 0, 0)
 	comCall(r.ctx, ctxVSSetConstantBuffers, 0, 1, uintptr(unsafe.Pointer(&r.frameCB)))
 	comCall(r.ctx, ctxPSSetConstantBuffers, 0, 1, uintptr(unsafe.Pointer(&r.frameCB)))
 	comCall(r.ctx, ctxIASetPrimitiveTopology, d3d11PrimitiveTopologyTriangleList)
 
-	// Pass 1: 影棚渐变背景
+	samplers := [3]uintptr{r.samplerLinear, r.samplerShadow, r.samplerClamp}
+	comCall(r.ctx, ctxPSSetSamplers, 0, 3, uintptr(unsafe.Pointer(&samplers[0])))
+
+	stride := uint32(unsafe.Sizeof(model3d.Vertex{}))
+	var zeroOff uint32
+
+	// 先解绑 t0..t5 再执行 1024x1024 定向阴影深度 Pass
+	var nullSRVs [6]uintptr
+	comCall(r.ctx, ctxPSSetShaderResources, 0, 6, uintptr(unsafe.Pointer(&nullSRVs[0])))
+	if hasShadowF > 0.5 {
+		comCall(r.ctx, ctxOMSetRenderTargets, 0, 0, r.shadowDSV)
+		sVP := d3dViewport{Width: shadowMapSize, Height: shadowMapSize, MaxDepth: 1.0}
+		comCall(r.ctx, ctxRSSetViewports, 1, uintptr(unsafe.Pointer(&sVP)))
+		comCall(r.ctx, ctxClearDepthStencilView, r.shadowDSV, d3d11ClearDepth, uintptr(0x3f800000), 0)
+		comCall(r.ctx, ctxOMSetDepthStencilState, r.dsOpaque, 0)
+		comCall(r.ctx, ctxOMSetBlendState, r.blendOpaque, 0, 0xFFFFFFFF)
+		comCall(r.ctx, ctxRSSetState, r.rsShadow)
+		comCall(r.ctx, ctxIASetInputLayout, r.inputLayout)
+		comCall(r.ctx, ctxVSSetShader, r.shadowVS, 0, 0)
+		comCall(r.ctx, ctxPSSetShader, r.shadowPS, 0, 0)
+		comCall(r.ctx, ctxPSSetConstantBuffers, 1, 1, uintptr(unsafe.Pointer(&r.materialCB)))
+
+		for idx := range r.cachedMesh {
+			gm := &r.cachedMesh[idx]
+			if gm.mat != nil && (gm.mat.IsOverlayPass || gm.mat.Transparent || gm.mat.ShaderKind == model3d.ShaderGlass) {
+				continue
+			}
+			comCall(r.ctx, ctxUpdateSubresource, r.materialCB, 0, 0, uintptr(unsafe.Pointer(&gm.matCBData)), 0, 0)
+			var srvs [2]uintptr
+			if gm.mat != nil {
+				srvs[0] = r.getTextureSRV(gm.mat.DiffuseTex)
+				srvs[1] = r.getTextureSRV(gm.mat.NormalTex)
+			} else {
+				srvs = [2]uintptr{r.dummyWhiteSRV, r.dummyWhiteSRV}
+			}
+			comCall(r.ctx, ctxPSSetShaderResources, 0, 2, uintptr(unsafe.Pointer(&srvs[0])))
+			comCall(r.ctx, ctxIASetVertexBuffers, 0, 1, uintptr(unsafe.Pointer(&gm.vb)), uintptr(unsafe.Pointer(&stride)), uintptr(unsafe.Pointer(&zeroOff)))
+			comCall(r.ctx, ctxIASetIndexBuffer, gm.ib, dxgiFormatR32Uint, 0)
+			comCall(r.ctx, ctxDrawIndexed, uintptr(gm.indexCount), 0, 0)
+		}
+	}
+
+	// 切换至主线性 HDR MSAA 渲染目标
+	comCall(r.ctx, ctxOMSetRenderTargets, 1, uintptr(unsafe.Pointer(&r.msaaRTV)), r.msaaDSV)
+	vp := d3dViewport{Width: float32(w), Height: float32(h), MaxDepth: 1.0}
+	comCall(r.ctx, ctxRSSetViewports, 1, uintptr(unsafe.Pointer(&vp)))
+
+	clearCol := [4]float32{0.86, 0.88, 0.90, 1.0}
+	if opts.TransparentBG {
+		clearCol = [4]float32{0, 0, 0, 0}
+	} else if opts.DarkTheme {
+		clearCol = [4]float32{0.02, 0.02, 0.03, 1.0}
+	}
+	comCall(r.ctx, ctxClearRenderTargetView, r.msaaRTV, uintptr(unsafe.Pointer(&clearCol[0])))
+	comCall(r.ctx, ctxClearDepthStencilView, r.msaaDSV, d3d11ClearDepth|d3d11ClearStencil, uintptr(0x3f800000), 0)
+
+	// Pass 1: 线性影棚渐变背景
 	comCall(r.ctx, ctxOMSetDepthStencilState, r.dsDisabled, 0)
 	comCall(r.ctx, ctxOMSetBlendState, r.blendOpaque, 0, 0xFFFFFFFF)
 	comCall(r.ctx, ctxRSSetState, r.rsCullNone)
@@ -984,72 +1359,113 @@ func (r *D3D11Renderer) Render(scene *model3d.Scene, cam OrbitCamera, opts Rende
 	comCall(r.ctx, ctxDraw, 3, 0)
 
 	// Pass 2: 脚底柔和接触阴影圆盘
-	if scene != nil && len(r.cachedMesh) > 0 {
+	if !opts.TransparentBG && scene != nil && len(r.cachedMesh) > 0 {
 		comCall(r.ctx, ctxOMSetDepthStencilState, r.dsTransparent, 0)
 		comCall(r.ctx, ctxOMSetBlendState, r.blendAlpha, 0, 0xFFFFFFFF)
-		comCall(r.ctx, ctxVSSetShader, r.shadowVS, 0, 0)
-		comCall(r.ctx, ctxPSSetShader, r.shadowPS, 0, 0)
+		comCall(r.ctx, ctxVSSetShader, r.groundShadowVS, 0, 0)
+		comCall(r.ctx, ctxPSSetShader, r.groundShadowPS, 0, 0)
 		comCall(r.ctx, ctxDraw, 6, 0)
 	}
 
-	// Pass 3: 3D 网格绘制（先不透明，后半透明）
+	// Pass 3~7: 3D 网格分阶段渲染
 	comCall(r.ctx, ctxIASetInputLayout, r.inputLayout)
 	comCall(r.ctx, ctxVSSetShader, r.meshVS, 0, 0)
 	comCall(r.ctx, ctxPSSetShader, r.meshPS, 0, 0)
-	comCall(r.ctx, ctxPSSetSamplers, 0, 1, uintptr(unsafe.Pointer(&r.samplerLinear)))
 	comCall(r.ctx, ctxPSSetConstantBuffers, 1, 1, uintptr(unsafe.Pointer(&r.materialCB)))
 
-	drawBatch := func(transparent bool) {
-		if transparent {
-			comCall(r.ctx, ctxOMSetDepthStencilState, r.dsTransparent, 0)
-			comCall(r.ctx, ctxOMSetBlendState, r.blendAlpha, 0, 0xFFFFFFFF)
-		} else {
+	const (
+		batchOpaque       = 0 // 实体/镂空/发芯
+		batchMulOverlay   = 1 // 眼周环境遮蔽正片叠底
+		batchAlphaOverlay = 2 // 眉睫与面部纹身轻偏移 Alpha 叠加
+		batchTransparent  = 3 // 发丝柔化边缘/玻璃/半透明布料
+	)
+	drawBatch := func(mode int) {
+		switch mode {
+		case batchOpaque:
 			comCall(r.ctx, ctxOMSetDepthStencilState, r.dsOpaque, 0)
 			comCall(r.ctx, ctxOMSetBlendState, r.blendOpaque, 0, 0xFFFFFFFF)
+		case batchMulOverlay:
+			comCall(r.ctx, ctxOMSetDepthStencilState, r.dsTransparent, 0)
+			comCall(r.ctx, ctxOMSetBlendState, r.blendMultiply, 0, 0xFFFFFFFF)
+		default:
+			comCall(r.ctx, ctxOMSetDepthStencilState, r.dsTransparent, 0)
+			comCall(r.ctx, ctxOMSetBlendState, r.blendAlpha, 0, 0xFFFFFFFF)
 		}
-		stride := uint32(unsafe.Sizeof(model3d.Vertex{}))
-		var zeroOff uint32
 		for idx := range r.cachedMesh {
 			gm := &r.cachedMesh[idx]
-			isTrans := gm.mat != nil && gm.mat.Transparent
-			if isTrans != transparent {
+			var gmMode int
+			if gm.mat != nil {
+				switch {
+				case gm.mat.IsMultiplyBlend:
+					gmMode = batchMulOverlay
+				case gm.mat.IsOverlayPass:
+					gmMode = batchAlphaOverlay
+				case gm.mat.Transparent:
+					gmMode = batchTransparent
+				default:
+					gmMode = batchOpaque
+				}
+			}
+			if gmMode != mode {
 				continue
 			}
-			if gm.mat != nil && !gm.mat.DoubleSided {
-				comCall(r.ctx, ctxRSSetState, r.rsCullBack)
-			} else {
+			if gm.needsSort {
+				r.sortDynamicIndicesIfNeeded(gm, eye)
+			}
+			doubleSided := gm.mat == nil || gm.mat.DoubleSided
+			if mode == batchMulOverlay || mode == batchAlphaOverlay {
+				if doubleSided {
+					comCall(r.ctx, ctxRSSetState, r.rsOverlayNone)
+				} else {
+					comCall(r.ctx, ctxRSSetState, r.rsOverlayBack)
+				}
+			} else if doubleSided {
 				comCall(r.ctx, ctxRSSetState, r.rsCullNone)
+			} else {
+				comCall(r.ctx, ctxRSSetState, r.rsCullBack)
 			}
 
 			comCall(r.ctx, ctxUpdateSubresource, r.materialCB, 0, 0, uintptr(unsafe.Pointer(&gm.matCBData)), 0, 0)
-			var srvs [4]uintptr
+			var srvs [6]uintptr
 			if gm.mat != nil {
 				srvs[0] = r.getTextureSRV(gm.mat.DiffuseTex)
 				srvs[1] = r.getTextureSRV(gm.mat.NormalTex)
 				srvs[2] = r.getTextureSRV(gm.mat.MaskTex)
 				srvs[3] = r.getTextureSRV(gm.mat.IndexTex)
+				srvs[4] = r.getTextureSRV(gm.mat.DecalTex)
 			} else {
-				srvs = [4]uintptr{r.dummyWhiteSRV, r.dummyWhiteSRV, r.dummyWhiteSRV, r.dummyWhiteSRV}
+				srvs[0], srvs[1], srvs[2], srvs[3], srvs[4] = r.dummyWhiteSRV, r.dummyWhiteSRV, r.dummyWhiteSRV, r.dummyWhiteSRV, r.dummyWhiteSRV
 			}
-			comCall(r.ctx, ctxPSSetShaderResources, 0, 4, uintptr(unsafe.Pointer(&srvs[0])))
+			srvs[5] = r.shadowSRV
+			comCall(r.ctx, ctxPSSetShaderResources, 0, 6, uintptr(unsafe.Pointer(&srvs[0])))
 			comCall(r.ctx, ctxIASetVertexBuffers, 0, 1, uintptr(unsafe.Pointer(&gm.vb)), uintptr(unsafe.Pointer(&stride)), uintptr(unsafe.Pointer(&zeroOff)))
 			comCall(r.ctx, ctxIASetIndexBuffer, gm.ib, dxgiFormatR32Uint, 0)
 			comCall(r.ctx, ctxDrawIndexed, uintptr(gm.indexCount), 0, 0)
 		}
 	}
-	drawBatch(false)
-	drawBatch(true)
+	drawBatch(batchOpaque)
+	drawBatch(batchMulOverlay)
+	drawBatch(batchAlphaOverlay)
+	drawBatch(batchTransparent)
 
-	// 解绑 ShaderResource 避免驱动警告并 Resolve MSAA -> Staging -> CPU RGBA
-	var nullSRVs [4]uintptr
-	comCall(r.ctx, ctxPSSetShaderResources, 0, 4, uintptr(unsafe.Pointer(&nullSRVs[0])))
-
-	srcTex := r.msaaColor
-	if r.msaaSamples > 1 && r.resolveTex != 0 {
-		comCall(r.ctx, ctxResolveSubresource, r.resolveTex, 0, r.msaaColor, 0, dxgiFormatR8G8B8A8Unorm)
-		srcTex = r.resolveTex
+	// 解绑 ShaderResource，Resolve HDR MSAA -> 执行全屏 Khronos PBR Neutral + sRGB Tonemap
+	comCall(r.ctx, ctxPSSetShaderResources, 0, 6, uintptr(unsafe.Pointer(&nullSRVs[0])))
+	if r.msaaSamples > 1 && r.hdrResolveTex != 0 {
+		comCall(r.ctx, ctxResolveSubresource, r.hdrResolveTex, 0, r.msaaColor, 0, dxgiFormatR16G16B16A16Float)
 	}
-	comCall(r.ctx, ctxCopyResource, r.stagingTex, srcTex)
+
+	comCall(r.ctx, ctxOMSetRenderTargets, 1, uintptr(unsafe.Pointer(&r.ldrRTV)), 0)
+	comCall(r.ctx, ctxOMSetDepthStencilState, r.dsDisabled, 0)
+	comCall(r.ctx, ctxOMSetBlendState, r.blendOpaque, 0, 0xFFFFFFFF)
+	comCall(r.ctx, ctxRSSetState, r.rsCullNone)
+	comCall(r.ctx, ctxIASetInputLayout, 0)
+	comCall(r.ctx, ctxVSSetShader, r.tonemapVS, 0, 0)
+	comCall(r.ctx, ctxPSSetShader, r.tonemapPS, 0, 0)
+	comCall(r.ctx, ctxPSSetShaderResources, 0, 1, uintptr(unsafe.Pointer(&r.hdrResolveSRV)))
+	comCall(r.ctx, ctxDraw, 3, 0)
+
+	comCall(r.ctx, ctxPSSetShaderResources, 0, 1, uintptr(unsafe.Pointer(&nullSRVs[0])))
+	comCall(r.ctx, ctxCopyResource, r.stagingTex, r.ldrTex)
 
 	var mapped d3dMappedSubresource
 	if hr := comCall(r.ctx, ctxMap, r.stagingTex, 0, d3d11MapRead, 0, uintptr(unsafe.Pointer(&mapped))); hrFailed(hr) {
@@ -1064,9 +1480,10 @@ func (r *D3D11Renderer) Render(scene *model3d.Scene, cam OrbitCamera, opts Rende
 		srcRow := unsafe.Slice((*byte)(ptrOf(mapped.Data+uintptr(y)*uintptr(mapped.RowPitch))), rowBytes)
 		dstRow := out.Pix[y*out.Stride : y*out.Stride+rowBytes]
 		copy(dstRow, srcRow)
-		// 确保画布不透明（预乘 RGBA 语义下 A=255 保证与任意背景精准合成）
-		for x := 3; x < rowBytes; x += 4 {
-			dstRow[x] = 255
+		if !opts.TransparentBG {
+			for x := 3; x < rowBytes; x += 4 {
+				dstRow[x] = 255
+			}
 		}
 	}
 	return out, nil
@@ -1095,25 +1512,41 @@ func (r *D3D11Renderer) Close() {
 	comFree(&r.msaaColor)
 	comFree(&r.msaaDSV)
 	comFree(&r.msaaDepth)
-	comFree(&r.resolveTex)
+	comFree(&r.hdrResolveSRV)
+	comFree(&r.hdrResolveTex)
+	comFree(&r.ldrRTV)
+	comFree(&r.ldrTex)
 	comFree(&r.stagingTex)
+	comFree(&r.shadowSRV)
+	comFree(&r.shadowDSV)
+	comFree(&r.shadowMapTex)
 	comFree(&r.dummyWhiteSRV)
 	comFree(&r.dummyWhiteTex)
 	comFree(&r.frameCB)
 	comFree(&r.materialCB)
+	comFree(&r.samplerClamp)
+	comFree(&r.samplerShadow)
 	comFree(&r.samplerLinear)
+	comFree(&r.blendMultiply)
 	comFree(&r.blendAlpha)
 	comFree(&r.blendOpaque)
 	comFree(&r.dsDisabled)
 	comFree(&r.dsTransparent)
 	comFree(&r.dsOpaque)
+	comFree(&r.rsShadow)
+	comFree(&r.rsOverlayNone)
+	comFree(&r.rsOverlayBack)
 	comFree(&r.rsCullNone)
 	comFree(&r.rsCullBack)
 	comFree(&r.inputLayout)
+	comFree(&r.tonemapPS)
+	comFree(&r.tonemapVS)
 	comFree(&r.meshPS)
 	comFree(&r.meshVS)
 	comFree(&r.shadowPS)
 	comFree(&r.shadowVS)
+	comFree(&r.groundShadowPS)
+	comFree(&r.groundShadowVS)
 	comFree(&r.bgPS)
 	comFree(&r.bgVS)
 	comFree(&r.ctx)

@@ -247,16 +247,17 @@ func (l *Loader) assembleCharacterWithEquipment(scene *Scene, spec *gamedata.Mod
 		}
 	}
 
-	// 1. 先装配基础角色模型（头部、脸部、发型、尾巴/耳朵 + 未被当前装备占用的小衣槽位）
+	// 1. 先装配基础角色模型（头部、脸部、发型、尾巴/耳朵 + 未被当前装备占用的小衣槽位）并加载站姿
+	standingPose := l.loadStandingPose(targetRace)
 	skipSlots := map[string]bool{spec.EquipSlot: true}
 	for k, v := range hideBodySlots {
 		if v {
 			skipSlots[k] = true
 		}
 	}
-	l.appendBaseCharacter(scene, opts.Character, skipSlots, hideHair, hideTail)
+	l.appendBaseCharacter(scene, opts.Character, standingPose, skipSlots, hideHair, hideTail)
 
-	// 2. 装配目标装备，并在需要时应用 PBD 骨骼体型变形
+	// 2. 装配目标装备，并在需要时应用 PBD 骨骼体型变形与站姿蒙皮
 	resolvedRace, mdlPath := l.resolveEquipRaceAndPath(setID, info, targetRace)
 	if mdlPath == "" {
 		return fmt.Errorf("未找到装备模型文件 (set=%d, slot=%s)", setID, spec.EquipSlot)
@@ -279,6 +280,12 @@ func (l *Loader) assembleCharacterWithEquipment(scene *Scene, spec *gamedata.Mod
 		deform = l.pbd.GetDeformMatrices(targetRace, resolvedRace)
 	}
 
+	fbBone := ""
+	switch spec.EquipSlot {
+	case "met", "ear", "nek":
+		fbBone = "j_kao"
+	}
+
 	return l.appendMDLToScene(scene, mdlLoadParams{
 		mdlPath:      mdlPath,
 		matVariantID: matID,
@@ -287,11 +294,13 @@ func (l *Loader) assembleCharacterWithEquipment(scene *Scene, spec *gamedata.Mod
 		stain2:       opts.Stain2,
 		character:    opts.Character,
 		deformMats:   deform,
+		skinMats:     standingPose,
+		fallbackBone: fbBone,
 	})
 }
 
 // appendBaseCharacter 装配指定种族性别的基础角色身体（小衣、脸、瞳孔、发型、尾巴/维埃拉耳）。
-func (l *Loader) appendBaseCharacter(scene *Scene, ch CharacterConfig, skipSlots map[string]bool, hideHair, hideTail bool) {
+func (l *Loader) appendBaseCharacter(scene *Scene, ch CharacterConfig, standingPose map[string]sqpack.Mat3x4, skipSlots map[string]bool, hideHair, hideTail bool) {
 	race := ch.GenderRaceCode()
 
 	// 基础身体素体/小衣（优先沿种族回退链加载 chara/equipment/e0000 完整四件套并用 PBD 贴合体型，其次兜底 b0001）
@@ -333,11 +342,12 @@ func (l *Loader) appendBaseCharacter(scene *Scene, ch CharacterConfig, skipSlots
 				matVariantID: 1,
 				character:    ch,
 				deformMats:   deform,
+				skinMats:     standingPose,
 			})
 		}
 	}
 
-	// 脸部主模型（已内置面部皮肤、眼球、睫毛等全部网格）
+	// 脸部主模型（已内置面部皮肤、眼球、睫毛、面纹与眼周遮蔽等全部网格）
 	faceID := ch.FaceID
 	facPath := fmt.Sprintf("chara/human/c%04d/obj/face/f%04d/model/c%04df%04d_fac.mdl", race, faceID, race, faceID)
 	if !l.hasFile(facPath) {
@@ -349,6 +359,8 @@ func (l *Loader) appendBaseCharacter(scene *Scene, ch CharacterConfig, skipSlots
 			mdlPath:      facPath,
 			matVariantID: 1,
 			character:    ch,
+			skinMats:     standingPose,
+			fallbackBone: "j_kao",
 		})
 	}
 
@@ -384,6 +396,8 @@ func (l *Loader) appendBaseCharacter(scene *Scene, ch CharacterConfig, skipSlots
 				matVariantID: 1,
 				character:    ch,
 				deformMats:   deform,
+				skinMats:     standingPose,
+				fallbackBone: "j_kao",
 			})
 		}
 	}
@@ -402,6 +416,8 @@ func (l *Loader) appendBaseCharacter(scene *Scene, ch CharacterConfig, skipSlots
 					mdlPath:      p,
 					matVariantID: 1,
 					character:    ch,
+					skinMats:     standingPose,
+					fallbackBone: "j_kosi",
 				})
 			}
 		case 1701, 1801: // 维埃拉兔耳
@@ -415,6 +431,8 @@ func (l *Loader) appendBaseCharacter(scene *Scene, ch CharacterConfig, skipSlots
 					mdlPath:      p,
 					matVariantID: 1,
 					character:    ch,
+					skinMats:     standingPose,
+					fallbackBone: "j_kao",
 				})
 			}
 		}
@@ -610,6 +628,8 @@ type mdlLoadParams struct {
 	stain2        uint16
 	character     CharacterConfig
 	deformMats    map[string]sqpack.Mat3x4
+	skinMats      map[string]sqpack.Mat3x4
+	fallbackBone  string
 	worldXform    *sqpack.Mat3x4
 	skipSkinParts bool
 }
@@ -629,10 +649,6 @@ func (l *Loader) appendMDLToScene(scene *Scene, p mdlLoadParams) error {
 
 	for _, dm := range meshes {
 		mat := l.resolveAndBuildMaterial(dm.MaterialName, p)
-		// 跳过眼眶环境遮蔽叠加层（characterocclusion.shpk 在无延迟渲染混合管线下易显灰块）
-		if strings.Contains(mat.ShaderName, "occlusion") {
-			continue
-		}
 		if p.skipSkinParts && mat.ShaderKind == ShaderSkin {
 			continue
 		}
@@ -660,30 +676,45 @@ func (l *Loader) appendMDLToScene(scene *Scene, p mdlLoadParams) error {
 			}
 		}
 
+		flipUV1X := mat.DecalTex != nil && p.character.FacePaintFlipped
 		verts := make([]Vertex, len(dm.Vertices))
 		for vi, sv := range dm.Vertices {
 			pos := sv.Position
 			norm := sv.Normal
-			tanDir := [3]float32{sv.Tangent[0], sv.Tangent[1], sv.Tangent[2]}
+			binormDir := [3]float32{sv.Tangent[0], sv.Tangent[1], sv.Tangent[2]}
+			flowDir := [3]float32{sv.Tangent2[0], sv.Tangent2[1], sv.Tangent2[2]}
 
-			// 应用 PBD 骨骼线性混合变形（不同种族穿戴装备自动贴合体型）
+			// 1. PBD 骨骼体型变形（不同种族穿戴装备自动贴合体型）
 			if len(p.deformMats) > 0 && len(dm.BoneNames) > 0 {
-				pos, norm, tanDir = applyBoneDeform(pos, norm, tanDir, sv.BoneIndices, sv.BoneWeights, dm.BoneNames, p.deformMats)
+				pos, norm, binormDir, flowDir = applySkeletonMatrices(pos, norm, binormDir, flowDir, sv.BoneIndices, sv.BoneWeights, dm.BoneNames, p.deformMats, "")
 			}
 
-			// 应用世界/部件局部变换（家具子部件、宠物缩放、武器挂载）
+			// 2. 原生待机站姿蒙皮（.sklb + idle.pap 第 0 帧）
+			if len(p.skinMats) > 0 {
+				pos, norm, binormDir, flowDir = applySkeletonMatrices(pos, norm, binormDir, flowDir, sv.BoneIndices, sv.BoneWeights, dm.BoneNames, p.skinMats, p.fallbackBone)
+			}
+
+			// 3. 世界/部件局部变换（家具子部件、宠物缩放、武器挂载）
 			if p.worldXform != nil {
 				pos = p.worldXform.TransformPoint(pos)
 				norm = normalizeVec3(p.worldXform.TransformDir(norm))
-				tanDir = normalizeVec3(p.worldXform.TransformDir(tanDir))
+				binormDir = normalizeVec3(p.worldXform.TransformDir(binormDir))
+				flowDir = normalizeVec3(p.worldXform.TransformDir(flowDir))
+			}
+
+			uv1 := sv.UV1
+			if flipUV1X {
+				uv1[0] = 1.0 - uv1[0]
 			}
 
 			verts[vi] = Vertex{
-				Pos:   pos,
-				Norm:  norm,
-				Tan:   [4]float32{tanDir[0], tanDir[1], tanDir[2], sv.Tangent[3]},
-				UV0:   sv.UV0,
-				Color: sv.Color,
+				Pos:    pos,
+				Norm:   norm,
+				Binorm: [4]float32{binormDir[0], binormDir[1], binormDir[2], sv.Tangent[3]},
+				Flow:   [4]float32{flowDir[0], flowDir[1], flowDir[2], sv.Tangent2[3]},
+				UV0:    sv.UV0,
+				UV1:    uv1,
+				Color:  sv.Color,
 			}
 		}
 
@@ -694,6 +725,25 @@ func (l *Loader) appendMDLToScene(scene *Scene, p mdlLoadParams) error {
 			Transparent: mat.Transparent,
 			DoubleSided: mat.DoubleSided,
 		})
+
+		// 标准发型拆为双 Pass：先绘制实心发芯（HairPass=1）写深度，再绘制柔化外层发丝（HairPass=2）并由远到近排序
+		if mat.ShaderKind == ShaderHair && mat.HairPass == 1 {
+			fringeMat := *mat
+			fringeMat.Key = mat.Key + "#fringe"
+			fringeMat.HairPass = 2
+			fringeMat.AlphaTest = false
+			fringeMat.AlphaThreshold = 0.02
+			fringeMat.Transparent = true
+			fringeMat.DoubleSided = mat.DoubleSided
+			fringeMat.NeedsBackToFrontSort = true
+			scene.Meshes = append(scene.Meshes, DrawMesh{
+				Vertices:    verts,
+				Indices:     indices,
+				Material:    &fringeMat,
+				Transparent: true,
+				DoubleSided: mat.DoubleSided,
+			})
+		}
 	}
 	return nil
 }
@@ -720,49 +770,72 @@ func computeHiddenAttrBitmask(attrs []string, imcAttrMask uint16, facialFeatures
 	return hidden
 }
 
-func applyBoneDeform(
-	pos, norm, tan [3]float32,
+func applySkeletonMatrices(
+	pos, norm, binorm, flow [3]float32,
 	boneIdx [4]uint8,
 	boneW [4]float32,
 	boneNames []string,
-	deform map[string]sqpack.Mat3x4,
-) ([3]float32, [3]float32, [3]float32) {
-	var outPos, outNorm, outTan [3]float32
+	mats map[string]sqpack.Mat3x4,
+	fallbackBone string,
+) ([3]float32, [3]float32, [3]float32, [3]float32) {
+	var outPos, outNorm, outBin, outFlow [3]float32
 	var totalW float32
+	var fbMat sqpack.Mat3x4
+	hasFB := false
+	if fallbackBone != "" {
+		fbMat, hasFB = mats[fallbackBone]
+	}
+
+	resolveBoneMat := func(bi int) sqpack.Mat3x4 {
+		if bi < len(boneNames) {
+			if dm, ok := mats[boneNames[bi]]; ok {
+				return dm
+			}
+		}
+		if hasFB {
+			return fbMat
+		}
+		return sqpack.Mat3x4Identity()
+	}
+
 	for k := 0; k < 4; k++ {
 		w := boneW[k]
 		if w <= 1e-5 {
 			continue
 		}
-		bi := int(boneIdx[k])
-		m := sqpack.Mat3x4Identity()
-		if bi < len(boneNames) {
-			if dm, ok := deform[boneNames[bi]]; ok {
-				m = dm
-			}
-		}
+		m := resolveBoneMat(int(boneIdx[k]))
 		tp := m.TransformPoint(pos)
 		tn := m.TransformDir(norm)
-		tt := m.TransformDir(tan)
+		tb := m.TransformDir(binorm)
+		tf := m.TransformDir(flow)
 		outPos[0] += tp[0] * w
 		outPos[1] += tp[1] * w
 		outPos[2] += tp[2] * w
 		outNorm[0] += tn[0] * w
 		outNorm[1] += tn[1] * w
 		outNorm[2] += tn[2] * w
-		outTan[0] += tt[0] * w
-		outTan[1] += tt[1] * w
-		outTan[2] += tt[2] * w
+		outBin[0] += tb[0] * w
+		outBin[1] += tb[1] * w
+		outBin[2] += tb[2] * w
+		outFlow[0] += tf[0] * w
+		outFlow[1] += tf[1] * w
+		outFlow[2] += tf[2] * w
 		totalW += w
 	}
 	if totalW < 1e-4 {
-		return pos, norm, tan
+		if hasFB {
+			return fbMat.TransformPoint(pos),
+				normalizeVec3(fbMat.TransformDir(norm)),
+				normalizeVec3(fbMat.TransformDir(binorm)),
+				normalizeVec3(fbMat.TransformDir(flow))
+		}
+		return pos, norm, binorm, flow
 	}
 	inv := 1.0 / totalW
 	outPos[0] *= inv
 	outPos[1] *= inv
 	outPos[2] *= inv
-	return outPos, normalizeVec3(outNorm), normalizeVec3(outTan)
+	return outPos, normalizeVec3(outNorm), normalizeVec3(outBin), normalizeVec3(outFlow)
 }
 
 func (l *Loader) resolveAndBuildMaterial(matRef string, p mdlLoadParams) *MaterialData {
@@ -770,13 +843,20 @@ func (l *Loader) resolveAndBuildMaterial(matRef string, p mdlLoadParams) *Materi
 	rawMtrl := l.loadMTRL(mtrlPath)
 
 	md := &MaterialData{
-		Key:            mtrlPath,
-		ShaderKind:     ShaderStandard,
-		TintColor:      [3]float32{1, 1, 1},
-		SecondaryColor: [3]float32{0.8, 0.8, 0.8},
-		AlphaThreshold: 0.45,
-		Opacity:        1.0,
-		DoubleSided:    true,
+		Key:               mtrlPath,
+		ShaderKind:        ShaderStandard,
+		TintColor:         [3]float32{1, 1, 1},
+		SecondaryColor:    [3]float32{0.8, 0.8, 0.8},
+		DiffuseFactor:     [3]float32{1, 1, 1},
+		WhiteEyeColor:     [3]float32{0.61, 0.56, 0.55},
+		LeftEyeColor:      [3]float32{1, 1, 1},
+		RightEyeColor:     [3]float32{1, 1, 1},
+		NormalScale:       1.0,
+		LipRoughnessScale: 0.7,
+		IrisThickness:     0.5,
+		AlphaThreshold:    0.45,
+		Opacity:           1.0,
+		DoubleSided:       true,
 	}
 	if rawMtrl == nil {
 		return md
@@ -796,66 +876,152 @@ func (l *Loader) resolveAndBuildMaterial(matRef string, p mdlLoadParams) *Materi
 	md.HasColorTable = mtrl.HasColorTable
 	md.ColorTableRows = mtrl.ColorTableRows
 	md.ColorTable = mtrl.ColorTable
+	md.DiffuseFactor = mtrl.DiffuseFactor
 	md.TintColor = mtrl.DiffuseFactor
 	md.EmissiveFactor = mtrl.EmissiveFactor
 	md.AlphaThreshold = mtrl.AlphaThreshold
+	md.AlphaOffset = mtrl.AlphaOffset
+	if mtrl.NormalScale > 0 {
+		md.NormalScale = mtrl.NormalScale
+	}
+	md.LipRoughnessScale = mtrl.LipRoughnessScale
+	md.IrisThickness = mtrl.IrisThickness
+	md.IrisOptionColorRate = mtrl.IrisOptionColorRate
 	md.DoubleSided = !mtrl.HideBackfaces
 	md.Opacity = mtrl.Transparency
 	if md.Opacity <= 0.01 {
 		md.Opacity = 1.0
 	}
 
+	skinLin := srgbBytesToLinear(l.cmp.SkinColor(p.character.TribeID, p.character.Female, p.character.SkinColorIdx))
+	hairLin := srgbBytesToLinear(l.cmp.HairColor(p.character.TribeID, p.character.Female, p.character.HairColorIdx))
+
 	// 根据 FF14 着色器包名称分类材质行为
 	sh := mtrl.ShaderPackageName
 	switch {
 	case strings.Contains(sh, "skin"):
 		md.ShaderKind = ShaderSkin
-		md.TintColor = srgbBytesToLinear(l.cmp.SkinColor(p.character.TribeID, p.character.Female, p.character.SkinColorIdx))
+		md.TintColor = skinLin
+		md.OptionColor = hairLin
 		md.DoubleSided = false
+		if p.character.RaceID != 7 && p.character.LipEnabled && strings.Contains(p.mdlPath, "_fac.mdl") {
+			lipRGBA := l.cmp.LipColor(p.character.LipColorIdx)
+			lipLin := srgbBytesToLinear(lipRGBA)
+			lipAlpha := float32(lipRGBA[3]) / 255.0
+			if lipRGBA[3] == 255 {
+				if p.character.LipColorIdx >= 128 {
+					lipAlpha = 0.35
+				} else {
+					lipAlpha = 0.65
+				}
+			}
+			md.LipColor = [4]float32{lipLin[0], lipLin[1], lipLin[2], lipAlpha}
+		}
+		if strings.Contains(p.mdlPath, "_fac.mdl") && p.character.FacePaintID > 0 {
+			md.DecalTex = l.loadFacePaintDecal(p.character.FacePaintID)
+			if md.DecalTex != nil {
+				fpRGBA := l.cmp.FacePaintColor(p.character.FacePaintColorIdx)
+				fpLin := srgbBytesToLinear(fpRGBA)
+				fpAlpha := float32(fpRGBA[3]) / 255.0
+				if fpRGBA[3] == 255 {
+					if p.character.FacePaintColorIdx >= 128 {
+						fpAlpha = 0.42
+					} else {
+						fpAlpha = 0.80
+					}
+				} else if fpAlpha <= 0.01 {
+					fpAlpha = 0.80
+				}
+				md.DecalColor = [4]float32{fpLin[0], fpLin[1], fpLin[2], fpAlpha}
+			}
+		}
+
 	case strings.Contains(sh, "hair"):
 		md.ShaderKind = ShaderHair
-		md.TintColor = srgbBytesToLinear(l.cmp.HairColor(p.character.TribeID, p.character.Female, p.character.HairColorIdx))
+		md.TintColor = hairLin
 		if p.character.HighlightsEnabled {
 			md.SecondaryColor = srgbBytesToLinear(l.cmp.HighlightColor(p.character.HighlightColorIdx))
 		} else {
-			md.SecondaryColor = md.TintColor
+			md.SecondaryColor = hairLin
 		}
-		// 仅头发与眉毛等使用发丝镂空；尾巴毛发保留实心防噪点
-		if !strings.Contains(mtrlPath, "/tail/") {
+		isBrowsLashes := mtrl.ShaderID == 2 || strings.Contains(mtrlPath, "_etc_") || (mtrl.EnableTransparency && mtrl.AlphaThreshold >= 0.99)
+		switch {
+		case strings.Contains(mtrlPath, "/tail/"):
+			md.HairPass = 0
+			md.DoubleSided = !mtrl.HideBackfaces
+		case isBrowsLashes:
+			md.HairPass = 2
+			md.IsOverlayPass = true
+			md.Transparent = true
+			md.AlphaTest = false
+			md.AlphaThreshold = 0.01
+			md.DoubleSided = true
+			md.NeedsBackToFrontSort = true
+		default:
+			md.HairPass = 1
 			md.AlphaTest = true
-			md.AlphaThreshold = 0.36
+			md.AlphaThreshold = 0.72
+			md.Transparent = false
+			md.DoubleSided = !mtrl.HideBackfaces
 		}
-		// 严格遵循材质自身的 HideBackfaces 标志：FF14 发型自带双层壳体，强行双面绘制会导致内层反向法线覆盖刘海
-		md.DoubleSided = !mtrl.HideBackfaces
+
 	case strings.Contains(sh, "iris"):
 		md.ShaderKind = ShaderIris
-		md.TintColor = srgbBytesToLinear(l.cmp.EyeColor(p.character.EyeColorIdx))
+		rightEye := srgbBytesToLinear(l.cmp.EyeColor(p.character.EyeColorIdx))
+		leftEye := rightEye
+		if p.character.OddEyeEnabled {
+			leftEye = srgbBytesToLinear(l.cmp.EyeColor(p.character.LeftEyeColorIdx))
+		}
+		md.RightEyeColor = rightEye
+		md.LeftEyeColor = leftEye
+		md.TintColor = rightEye
+		md.WhiteEyeColor = srgbFloat3ToLinear(mtrl.WhiteEyeColor)
+		md.OptionColor = skinLin
 		md.DoubleSided = false
+
+	case strings.Contains(sh, "occlusion"):
+		md.ShaderKind = ShaderOcclusion
+		md.IsOverlayPass = true
+		md.IsMultiplyBlend = true
+		md.Transparent = true
+		md.DoubleSided = !mtrl.HideBackfaces
+
+	case strings.Contains(sh, "tattoo"):
+		md.ShaderKind = ShaderTattoo
+		md.IsOverlayPass = true
+		md.Transparent = true
+		md.AlphaTest = false
+		md.AlphaThreshold = 0.02
+		md.NeedsBackToFrontSort = true
+		md.DoubleSided = !mtrl.HideBackfaces
+		featLin := srgbBytesToLinear(l.cmp.FacialFeatureColor(p.character.FacialFeatureColorIdx))
+		md.OptionColor = featLin
+		md.TintColor = featLin
+
+	case strings.Contains(sh, "stocking"):
+		md.ShaderKind = ShaderStockings
+		md.TintColor = skinLin
+		md.OptionColor = srgbFloat3ToLinear(mtrl.DiffuseFactor)
+
 	case strings.Contains(sh, "glass"):
 		md.ShaderKind = ShaderGlass
 		md.Transparent = true
+		md.NeedsBackToFrontSort = true
 		md.Opacity = 0.42
-	case strings.Contains(sh, "occlusion"):
-		md.ShaderKind = ShaderTransparent
-		md.Transparent = true
-		md.Opacity = 0.0
-	case strings.Contains(sh, "tattoo"):
-		// 面部特征/面纹叠加层（仅在对应 atr_fv_* 位启用时才绘制），使用面部特征色 + 法线 Alpha 遮罩
-		md.ShaderKind = ShaderTransparent
-		md.Transparent = true
-		md.AlphaTest = true
-		md.AlphaThreshold = 0.25
-		md.TintColor = srgbBytesToLinear(l.cmp.FacialFeatureColor(p.character.FacialFeatureColorIdx))
+
 	case strings.Contains(sh, "transparency"):
 		md.ShaderKind = ShaderTransparent
 		md.Transparent = true
+		md.NeedsBackToFrontSort = true
 		md.AlphaTest = true
 		md.AlphaThreshold = 0.25
+
 	default:
 		md.ShaderKind = ShaderStandard
 		if mtrl.EnableTransparency {
 			md.AlphaTest = true
 			md.Transparent = true
+			md.NeedsBackToFrontSort = true
 		}
 	}
 
@@ -1008,12 +1174,30 @@ func (l *Loader) resolveMaterialPath(matRef, mdlPath string, variantID int) stri
 	return clean
 }
 
-func srgbBytesToLinear(c [4]uint8) [3]float32 {
-	toLin := func(b uint8) float32 {
-		v := float64(b) / 255.0
-		return float32(math.Pow(v, 2.2))
+func srgbChannelToLinear(c float64) float32 {
+	if c <= 0 {
+		return 0
 	}
-	return [3]float32{toLin(c[0]), toLin(c[1]), toLin(c[2])}
+	if c <= 0.04045 {
+		return float32(c / 12.92)
+	}
+	return float32(math.Pow((c+0.055)/1.055, 2.4))
+}
+
+func srgbBytesToLinear(c [4]uint8) [3]float32 {
+	return [3]float32{
+		srgbChannelToLinear(float64(c[0]) / 255.0),
+		srgbChannelToLinear(float64(c[1]) / 255.0),
+		srgbChannelToLinear(float64(c[2]) / 255.0),
+	}
+}
+
+func srgbFloat3ToLinear(c [3]float32) [3]float32 {
+	return [3]float32{
+		srgbChannelToLinear(float64(c[0])),
+		srgbChannelToLinear(float64(c[1])),
+		srgbChannelToLinear(float64(c[2])),
+	}
 }
 
 func normalizeVec3(v [3]float32) [3]float32 {

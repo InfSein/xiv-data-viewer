@@ -477,7 +477,8 @@ func readMDLBoundingBox(b []byte) MDLBoundingBox {
 type MDLVertex struct {
 	Position    [3]float32
 	Normal      [3]float32
-	Tangent     [4]float32 // xyz = 切线方向, w = 副法线手性 (+1/-1)
+	Tangent     [4]float32 // VertexUsageTangent1（FF14 着色器中对应 BINORMAL0，w 为手性符号 +1/-1）
+	Tangent2    [4]float32 // VertexUsageTangent2（发丝流向等第二切线方向，无数据时由 N×B 推算）
 	UV0         [2]float32
 	UV1         [2]float32
 	Color       [4]float32
@@ -531,10 +532,13 @@ func (m *MDLFile) ExtractLOD(lodIdx int) ([]MDLDecodedMesh, error) {
 		for vi := range verts {
 			verts[vi].Color = [4]float32{1, 1, 1, 1}
 			verts[vi].Tangent = [4]float32{1, 0, 0, 1}
+			verts[vi].Tangent2 = [4]float32{0, 1, 0, 1}
 		}
 
 		hasNormal := false
 		hasTangent := false
+		hasTangent2 := false
+		hasUV1 := false
 
 		for _, el := range decls {
 			stream := int(el.Stream)
@@ -577,11 +581,15 @@ func (m *MDLFile) ExtractLOD(lodIdx int) ([]MDLDecodedMesh, error) {
 					}
 					verts[vi].Normal = normalize3([3]float32{v[0], v[1], v[2]})
 				}
-			case VertexUsageTangent1:
+			case VertexUsageTangent1, VertexUsageTangent2:
 				if el.UsageIndex != 0 {
 					continue
 				}
-				hasTangent = true
+				if el.Usage == VertexUsageTangent1 {
+					hasTangent = true
+				} else {
+					hasTangent2 = true
+				}
 				for vi := 0; vi < int(mesh.VertexCount); vi++ {
 					v := readVertexAttr(m.RemainingData[streamBase+vi*stride:], el.Type)
 					if el.Type == VertexTypeNByte4 || el.Type == VertexTypeUByte4 {
@@ -595,18 +603,28 @@ func (m *MDLFile) ExtractLOD(lodIdx int) ([]MDLDecodedMesh, error) {
 					if v[3] < 0 {
 						w = -1
 					}
-					verts[vi].Tangent = [4]float32{t[0], t[1], t[2], w}
+					val := [4]float32{t[0], t[1], t[2], w}
+					if el.Usage == VertexUsageTangent1 {
+						verts[vi].Tangent = val
+					} else {
+						verts[vi].Tangent2 = val
+					}
 				}
 			case VertexUsageUV:
-				if el.UsageIndex != 0 {
-					continue
-				}
-				for vi := 0; vi < int(mesh.VertexCount); vi++ {
-					v := readVertexAttr(m.RemainingData[streamBase+vi*stride:], el.Type)
-					verts[vi].UV0 = [2]float32{v[0], v[1]}
-					if !math.IsNaN(float64(v[2])) && !math.IsNaN(float64(v[3])) {
-						verts[vi].UV1 = [2]float32{v[2], v[3]}
-					} else {
+				switch el.UsageIndex {
+				case 0:
+					for vi := 0; vi < int(mesh.VertexCount); vi++ {
+						v := readVertexAttr(m.RemainingData[streamBase+vi*stride:], el.Type)
+						verts[vi].UV0 = [2]float32{v[0], v[1]}
+						if !math.IsNaN(float64(v[2])) && !math.IsNaN(float64(v[3])) {
+							verts[vi].UV1 = [2]float32{v[2], v[3]}
+							hasUV1 = true
+						}
+					}
+				case 1:
+					hasUV1 = true
+					for vi := 0; vi < int(mesh.VertexCount); vi++ {
+						v := readVertexAttr(m.RemainingData[streamBase+vi*stride:], el.Type)
 						verts[vi].UV1 = [2]float32{v[0], v[1]}
 					}
 				}
@@ -666,11 +684,29 @@ func (m *MDLFile) ExtractLOD(lodIdx int) ([]MDLDecodedMesh, error) {
 			indices[ii] = binary.LittleEndian.Uint16(m.RemainingData[off : off+2])
 		}
 
+		if !hasUV1 {
+			for vi := range verts {
+				verts[vi].UV1 = verts[vi].UV0
+			}
+		}
 		if !hasNormal {
 			computeSmoothNormals(verts, indices)
 		}
 		if !hasTangent {
 			computeTangents(verts, indices)
+		}
+		if !hasTangent2 {
+			// 默认由 N × B * w 推算正交主切线方向作为 Tangent2 兜底
+			for vi := range verts {
+				n := verts[vi].Normal
+				b := verts[vi].Tangent
+				t := normalize3([3]float32{
+					(n[1]*b[2] - n[2]*b[1]) * b[3],
+					(n[2]*b[0] - n[0]*b[2]) * b[3],
+					(n[0]*b[1] - n[1]*b[0]) * b[3],
+				})
+				verts[vi].Tangent2 = [4]float32{t[0], t[1], t[2], 1}
+			}
 		}
 
 		// 子网格范围（将 IndexOffset 转为相对于本网格 Indices 起点）
@@ -860,18 +896,19 @@ func computeTangents(verts []MDLVertex, indices []uint16) {
 	}
 	for i := range verts {
 		n := verts[i].Normal
-		t := tan1[i]
-		dotNT := n[0]*t[0] + n[1]*t[1] + n[2]*t[2]
-		ortho := normalize3([3]float32{t[0] - n[0]*dotNT, t[1] - n[1]*dotNT, t[2] - n[2]*dotNT})
+		b := tan2[i]
+		dotNB := n[0]*b[0] + n[1]*b[1] + n[2]*b[2]
+		orthoB := normalize3([3]float32{b[0] - n[0]*dotNB, b[1] - n[1]*dotNB, b[2] - n[2]*dotNB})
 		cross := [3]float32{
-			n[1]*t[2] - n[2]*t[1],
-			n[2]*t[0] - n[0]*t[2],
-			n[0]*t[1] - n[1]*t[0],
+			n[1]*orthoB[2] - n[2]*orthoB[1],
+			n[2]*orthoB[0] - n[0]*orthoB[2],
+			n[0]*orthoB[1] - n[1]*orthoB[0],
 		}
+		// 对齐 FFXIV VertexUsageTangent1 (BINORMAL0)：令 cross(N, B) * w 与主切线 tan1(+U) 同向
 		w := float32(1)
-		if cross[0]*tan2[i][0]+cross[1]*tan2[i][1]+cross[2]*tan2[i][2] < 0 {
+		if cross[0]*tan1[i][0]+cross[1]*tan1[i][1]+cross[2]*tan1[i][2] < 0 {
 			w = -1
 		}
-		verts[i].Tangent = [4]float32{ortho[0], ortho[1], ortho[2], w}
+		verts[i].Tangent = [4]float32{orthoB[0], orthoB[1], orthoB[2], w}
 	}
 }

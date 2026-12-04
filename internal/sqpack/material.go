@@ -29,15 +29,26 @@ const (
 	SamplerIDDecal        uint32 = 0x295A1584
 )
 
-// 常用材质常量 CRC32 标识（JamCRC32，FF14 着色器名哈希与 SqPack 路径同源）。
+// 常用材质常量 CRC32 标识（ShaderCRC32：FF14 材质参数/采样器名使用的无偏置 IEEE CRC32）。
 var (
-	constIDDiffuseColor   = JamCRC32([]byte("g_DiffuseColor"))
-	constIDSpecularColor  = JamCRC32([]byte("g_SpecularColor"))
-	constIDEmissiveColor  = JamCRC32([]byte("g_EmissiveColor"))
-	constIDAlphaThreshold = JamCRC32([]byte("g_AlphaThreshold"))
-	constIDTransparency   = JamCRC32([]byte("g_Transparency"))
-	constIDSpecularPower  = JamCRC32([]byte("g_SpecularPower"))
-	constIDSpecularMask   = JamCRC32([]byte("g_SpecularMask"))
+	constIDDiffuseColor        = ShaderCRC32([]byte("g_DiffuseColor"))
+	constIDSpecularColor       = ShaderCRC32([]byte("g_SpecularColor"))
+	constIDEmissiveColor       = ShaderCRC32([]byte("g_EmissiveColor"))
+	constIDAlphaThreshold      = ShaderCRC32([]byte("g_AlphaThreshold"))
+	constIDTransparency        = ShaderCRC32([]byte("g_Transparency"))
+	constIDSpecularPower       = ShaderCRC32([]byte("g_SpecularPower"))
+	constIDSpecularMask        = ShaderCRC32([]byte("g_SpecularMask"))
+	constIDNormalScale         = ShaderCRC32([]byte("g_NormalScale"))
+	constIDLipRoughnessScale   = ShaderCRC32([]byte("g_LipRoughnessScale"))
+	constIDWhiteEyeColor       = ShaderCRC32([]byte("g_WhiteEyeColor"))
+	constIDShaderID            = ShaderCRC32([]byte("g_ShaderID"))
+	constIDSheenRate           = ShaderCRC32([]byte("g_SheenRate"))
+	constIDSheenTintRate       = ShaderCRC32([]byte("g_SheenTintRate"))
+	constIDSheenAperture       = ShaderCRC32([]byte("g_SheenAperture"))
+	constIDIrisThickness       = ShaderCRC32([]byte("g_IrisThickness"))
+	constIDIrisOptionColorRate = ShaderCRC32([]byte("g_IrisOptionColorRate"))
+	constIDAlphaOffset         = ShaderCRC32([]byte("g_AlphaOffset"))
+	constIDTextureMipBias      = ShaderCRC32([]byte("g_TextureMipBias"))
 )
 
 // ColorTableRow 表示归一化后的单行 PBR ColorSet 参数（兼容 Dawntrail 7.0 32 行与 Legacy 16 行）。
@@ -106,6 +117,7 @@ type MTRLFile struct {
 	HasDyeTable        bool
 	DyeTable           [32]ColorDyeTableRow
 	Textures           []MTRLTexture
+	ShaderKeys         map[uint32]uint32
 	Samplers           []MTRLSampler
 	Constants          []MTRLConstant
 	ShaderValues       []byte
@@ -118,11 +130,23 @@ type MTRLFile struct {
 	SpecularPath string
 
 	// 解析后的常量参数
-	DiffuseFactor  [3]float32
-	SpecularFactor [3]float32
-	EmissiveFactor [3]float32
-	AlphaThreshold float32
-	Transparency   float32
+	DiffuseFactor       [3]float32
+	SpecularFactor      [3]float32
+	EmissiveFactor      [3]float32
+	WhiteEyeColor       [3]float32
+	AlphaThreshold      float32
+	HasAlphaThreshold   bool
+	Transparency        float32
+	NormalScale         float32
+	LipRoughnessScale   float32
+	ShaderID            uint32
+	SheenRate           float32
+	SheenTintRate       float32
+	SheenAperture       float32
+	IrisThickness       float32
+	IrisOptionColorRate float32
+	AlphaOffset         float32
+	TextureMipBias      float32
 }
 
 // Clone 深拷贝材质（供实时应用染料修改 ColorTable 而不污染缓存）。
@@ -185,10 +209,16 @@ func ParseMTRL(raw []byte) (*MTRLFile, error) {
 		Version:           version,
 		ShaderPackageName: strings.ToLower(readCStr(shaderPkgNameOff)),
 		Textures:          make([]MTRLTexture, texCount),
+		ShaderKeys:        make(map[uint32]uint32, 4),
 		DiffuseFactor:     [3]float32{1, 1, 1},
 		SpecularFactor:    [3]float32{1, 1, 1},
+		WhiteEyeColor:     [3]float32{0.8, 0.77, 0.764},
 		AlphaThreshold:    0.5,
 		Transparency:      1.0,
+		NormalScale:       1.0,
+		LipRoughnessScale: 0.7,
+		SheenAperture:     1.0,
+		IrisThickness:     0.5,
 	}
 	m.IsLegacyShader = strings.Contains(m.ShaderPackageName, "legacy")
 	for i := 0; i < texCount; i++ {
@@ -238,11 +268,16 @@ func ParseMTRL(raw []byte) (*MTRLFile, error) {
 	m.EnableTransparency = (m.ShaderFlags & 0x10) != 0
 	pos += 12
 
-	// 跳过 ShaderKeys (每个 8 字节)
+	// 解析 ShaderKeys (每个 8 字节：keyID uint32 + value uint32)
 	if pos+shaderKeyCount*8 > len(raw) {
 		return m, nil
 	}
-	pos += shaderKeyCount * 8
+	for i := 0; i < shaderKeyCount; i++ {
+		keyID := binary.LittleEndian.Uint32(raw[pos : pos+4])
+		keyVal := binary.LittleEndian.Uint32(raw[pos+4 : pos+8])
+		m.ShaderKeys[keyID] = keyVal
+		pos += 8
+	}
 
 	// Constants (每个 8 字节)
 	if pos+constCount*8 <= len(raw) {
@@ -534,12 +569,70 @@ func (m *MTRLFile) resolveSamplersAndConstants() {
 				}
 			}
 		case constIDAlphaThreshold:
-			if v, ok := readFloat(off); ok && v > 0 && v < 1 {
+			if v, ok := readFloat(off); ok && v >= 0 && v <= 1 {
 				m.AlphaThreshold = v
+				m.HasAlphaThreshold = true
 			}
 		case constIDTransparency:
 			if v, ok := readFloat(off); ok && v >= 0 && v <= 1 {
 				m.Transparency = v
+			}
+		case constIDNormalScale:
+			if v, ok := readFloat(off); ok && !math.IsNaN(float64(v)) {
+				m.NormalScale = v
+			}
+		case constIDLipRoughnessScale:
+			if v, ok := readFloat(off); ok && v >= 0 && v <= 2 {
+				m.LipRoughnessScale = v
+			}
+		case constIDWhiteEyeColor:
+			if c.ByteSize >= 12 {
+				r, ok1 := readFloat(off)
+				g, ok2 := readFloat(off + 4)
+				b, ok3 := readFloat(off + 8)
+				if ok1 && ok2 && ok3 {
+					m.WhiteEyeColor = [3]float32{r, g, b}
+				}
+			}
+		case constIDShaderID:
+			if off+4 <= len(m.ShaderValues) {
+				u := binary.LittleEndian.Uint32(m.ShaderValues[off : off+4])
+				if u < 256 {
+					m.ShaderID = u
+				} else {
+					f := math.Float32frombits(u)
+					if !math.IsNaN(float64(f)) && f >= 0 && f < 256 {
+						m.ShaderID = uint32(math.Round(float64(f)))
+					}
+				}
+			}
+		case constIDSheenRate:
+			if v, ok := readFloat(off); ok && !math.IsNaN(float64(v)) {
+				m.SheenRate = v
+			}
+		case constIDSheenTintRate:
+			if v, ok := readFloat(off); ok && !math.IsNaN(float64(v)) {
+				m.SheenTintRate = v
+			}
+		case constIDSheenAperture:
+			if v, ok := readFloat(off); ok && !math.IsNaN(float64(v)) && v > 0 {
+				m.SheenAperture = v
+			}
+		case constIDIrisThickness:
+			if v, ok := readFloat(off); ok && !math.IsNaN(float64(v)) {
+				m.IrisThickness = v
+			}
+		case constIDIrisOptionColorRate:
+			if v, ok := readFloat(off); ok && !math.IsNaN(float64(v)) {
+				m.IrisOptionColorRate = v
+			}
+		case constIDAlphaOffset:
+			if v, ok := readFloat(off); ok && !math.IsNaN(float64(v)) {
+				m.AlphaOffset = v
+			}
+		case constIDTextureMipBias:
+			if v, ok := readFloat(off); ok && !math.IsNaN(float64(v)) {
+				m.TextureMipBias = v
 			}
 		}
 	}

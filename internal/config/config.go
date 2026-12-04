@@ -27,6 +27,13 @@ type CharacterPresetConfig struct {
 	HighlightsEnabled     bool  `json:"highlightsEnabled,omitempty"`
 	HighlightColorIdx     int   `json:"highlightColorIdx,omitempty"`
 	EyeColorIdx           int   `json:"eyeColorIdx"`
+	OddEyeEnabled         bool  `json:"oddEyeEnabled,omitempty"`
+	LeftEyeColorIdx       int   `json:"leftEyeColorIdx,omitempty"`
+	LipEnabled            bool  `json:"lipEnabled,omitempty"`
+	LipColorIdx           int   `json:"lipColorIdx,omitempty"`
+	FacePaintID           int   `json:"facePaintId,omitempty"`
+	FacePaintFlipped      bool  `json:"facePaintFlipped,omitempty"`
+	FacePaintColorIdx     int   `json:"facePaintColorIdx,omitempty"`
 	FacialFeatures        uint8 `json:"facialFeatures,omitempty"`
 	FacialFeatureColorIdx int   `json:"facialFeatureColorIdx,omitempty"`
 }

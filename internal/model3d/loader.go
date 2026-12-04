@@ -27,6 +27,7 @@ type Loader struct {
 	eqdpCache map[string]*sqpack.EQDPFile
 	imcCache  map[string]*sqpack.IMCFile
 	mtrlCache map[string]*sqpack.MTRLFile
+	poseCache map[uint16]map[string]sqpack.Mat3x4
 	texOrder  []string
 	texCache  map[string]*TextureData
 	maxTex    int
@@ -39,6 +40,7 @@ func NewLoader(reader *sqpack.GameReader) *Loader {
 		eqdpCache: make(map[string]*sqpack.EQDPFile),
 		imcCache:  make(map[string]*sqpack.IMCFile),
 		mtrlCache: make(map[string]*sqpack.MTRLFile),
+		poseCache: make(map[uint16]map[string]sqpack.Mat3x4),
 		texCache:  make(map[string]*TextureData, 256),
 		maxTex:    256,
 	}
@@ -294,4 +296,76 @@ func (l *Loader) findHairMDLPath(raceCode uint16, hairID int) string {
 		cur = FallbackRaceCode(cur)
 	}
 	return ""
+}
+
+// loadStandingPose 加载并缓存指定种族性别的原生待机站姿蒙皮矩阵（.sklb + idle.pap 第 0 帧）。
+func (l *Loader) loadStandingPose(raceCode uint16) map[string]sqpack.Mat3x4 {
+	if l == nil || l.reader == nil || raceCode == 0 {
+		return nil
+	}
+	l.mu.Lock()
+	if cached, ok := l.poseCache[raceCode]; ok {
+		l.mu.Unlock()
+		return cached
+	}
+	l.mu.Unlock()
+
+	var result map[string]sqpack.Mat3x4
+	sklbPath := fmt.Sprintf("chara/human/c%04d/skeleton/base/b0001/skl_c%04db0001.sklb", raceCode, raceCode)
+	if !l.hasFile(sklbPath) {
+		fb := FallbackRaceCode(raceCode)
+		if fb != 0 {
+			sklbPath = fmt.Sprintf("chara/human/c%04d/skeleton/base/b0001/skl_c%04db0001.sklb", fb, fb)
+		}
+	}
+	var papPath string
+	cur := raceCode
+	for cur != 0 {
+		cand := fmt.Sprintf("chara/human/c%04d/animation/a0001/bt_common/resident/idle.pap", cur)
+		if l.hasFile(cand) {
+			papPath = cand
+			break
+		}
+		cur = FallbackRaceCode(cur)
+	}
+
+	if sklbRaw, err := l.reader.ReadFile(sklbPath); err == nil && len(sklbRaw) > 0 {
+		if skel, err := sqpack.ParseSKLB(sklbRaw); err == nil {
+			var pap *sqpack.PAPFile
+			if papPath != "" {
+				if papRaw, err := l.reader.ReadFile(papPath); err == nil && len(papRaw) > 0 {
+					pap, _ = sqpack.ParsePAP(papRaw)
+				}
+			}
+			animIdx := 0
+			if pap != nil {
+				animIdx = pap.SelectIdleAnimIndex()
+			}
+			if mats, err := sqpack.ComputeStandingSkinMatrices(skel, pap, animIdx); err == nil {
+				result = mats
+			}
+		}
+	}
+
+	l.mu.Lock()
+	l.poseCache[raceCode] = result
+	l.mu.Unlock()
+	return result
+}
+
+func (l *Loader) loadFacePaintDecal(paintID int) *TextureData {
+	if l == nil || l.reader == nil || paintID <= 0 {
+		return nil
+	}
+	cands := []string{
+		fmt.Sprintf("chara/common/texture/decal_face/_decal_%d.tex", paintID),
+		fmt.Sprintf("chara/common/texture/decal_face/_decal_%02d.tex", paintID),
+		fmt.Sprintf("chara/common/texture/decal_face/decal_%03d.tex", paintID),
+	}
+	for _, p := range cands {
+		if l.hasFile(p) {
+			return l.loadTexture(p)
+		}
+	}
+	return nil
 }

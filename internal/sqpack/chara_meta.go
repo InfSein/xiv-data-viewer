@@ -503,13 +503,27 @@ func (c *CMPFile) HighlightColor(index int) [4]uint8 {
 
 // FacialFeatureColor 返回面部特征/纹身色调色板中的指定色号 RGBA（偏移 3072，每项 4 字节）。
 func (c *CMPFile) FacialFeatureColor(index int) [4]uint8 {
+	return c.readPaletteRGBA(3072, index)
+}
+
+// LipColor 返回通用唇色调色板中的指定色号 RGBA（偏移 2048，每项 4 字节；0~95 深色/128~223 浅色）。
+func (c *CMPFile) LipColor(index int) [4]uint8 {
+	return c.readPaletteRGBA(2048, index)
+}
+
+// FacePaintColor 返回面部彩绘调色板中的指定色号 RGBA（偏移 4096，每项 4 字节）。
+func (c *CMPFile) FacePaintColor(index int) [4]uint8 {
+	return c.readPaletteRGBA(4096, index)
+}
+
+func (c *CMPFile) readPaletteRGBA(baseOffset, index int) [4]uint8 {
 	if index < 0 {
 		index = 0
 	}
 	if index > 255 {
 		index = 255
 	}
-	return c.readRGBA(3072 + index*4)
+	return c.readRGBA(baseOffset + index*4)
 }
 
 // ---------- SGB (Shared Group Binary) 家具/庭具场景组合模型引用提取 ----------

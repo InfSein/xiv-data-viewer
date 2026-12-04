@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [3.0.3] - 2026-12-04
+
+### Changed
+- **Upgraded 3D Character Rendering & Standing Pose**: Character try-on previews now use the game's natural idle standing pose instead of a stiff arms-out bind pose, with soft real-time shadows, more natural skin and hair shading, eyelid shading, and glossy eyes, plus heterochromia, lip color, and face paint support when importing in-game character preset files (`FFXIV_CHARA_*.dat`).
+
+### Fixed
+- **Hair Layering & Character Surface Fixes**: Fixed checkerboard artifacts and sorting issues on bangs and hair tips, and resolved material lighting and surface shading issues that caused characters to appear overly dark or washed out.
+
 ## [3.0.2] - 2026-12-01
 
 ### Changed

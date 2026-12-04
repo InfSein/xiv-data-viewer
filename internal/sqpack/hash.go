@@ -11,6 +11,15 @@ func JamCRC32(data []byte) uint32 {
 	return ^crc32.ChecksumIEEE(data)
 }
 
+// ShaderCRC32 计算 FFXIV 7.x 材质常量/采样器名与 ShaderKey 使用的无偏置 IEEE CRC32（init=0, xorout=0）。
+func ShaderCRC32(data []byte) uint32 {
+	var crc uint32
+	for _, b := range data {
+		crc = crc32.IEEETable[byte(crc)^b] ^ (crc >> 8)
+	}
+	return crc
+}
+
 // CalculateIndexHash 计算 .index 文件使用的 64 位路径哈希（高 32 位为目录哈希，低 32 位为文件名哈希）。
 func CalculateIndexHash(filePath string) (uint64, error) {
 	lower := strings.ToLower(filePath)

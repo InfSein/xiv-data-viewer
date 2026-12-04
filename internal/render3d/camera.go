@@ -9,9 +9,10 @@ import (
 
 // RenderOptions 控制单帧 3D 离屏渲染的分辨率与影棚明暗主题。
 type RenderOptions struct {
-	Width     int
-	Height    int
-	DarkTheme bool
+	Width         int
+	Height        int
+	DarkTheme     bool
+	TransparentBG bool
 }
 
 // Renderer 抽象 3D 场景离屏渲染器（Windows 优先 D3D11 GPU，失败或其他平台回退软件光栅化）。
@@ -202,6 +203,28 @@ func PerspectiveRHZO(fovDeg, aspect, nearZ, farZ float32) Mat4 {
 		0, f, 0, 0,
 		0, 0, farZ * invRange, nearZ * farZ * invRange,
 		0, 0, -1, 0,
+	}
+}
+
+// OrthoRHZO 生成右手坐标系（-Z 朝前）零到一深度区间 [0, 1] 的正交投影矩阵（供定向自阴影贴图使用）。
+func OrthoRHZO(left, right, bottom, top, nearZ, farZ float32) Mat4 {
+	rl := right - left
+	if math.Abs(float64(rl)) < 1e-6 {
+		rl = 1
+	}
+	tb := top - bottom
+	if math.Abs(float64(tb)) < 1e-6 {
+		tb = 1
+	}
+	fn := farZ - nearZ
+	if math.Abs(float64(fn)) < 1e-6 {
+		fn = 1
+	}
+	return Mat4{
+		2.0 / rl, 0, 0, -(right + left) / rl,
+		0, 2.0 / tb, 0, -(top + bottom) / tb,
+		0, 0, -1.0 / fn, -nearZ / fn,
+		0, 0, 0, 1,
 	}
 }
 

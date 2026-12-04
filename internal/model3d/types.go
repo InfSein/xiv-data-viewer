@@ -11,20 +11,25 @@ type ShaderKind uint8
 
 const (
 	ShaderStandard    ShaderKind = iota // 装备、武器、怪物、家具标准 PBR / ColorSet
-	ShaderSkin                          // 角色皮肤（肤色调制 + 柔和皮肤着色）
-	ShaderHair                          // 角色发型（主发色/挑染色 + 发丝高光）
-	ShaderIris                          // 角色瞳孔（瞳色 + 眼神光）
+	ShaderSkin                          // 角色皮肤（肤色、唇彩、面部彩绘、次表面散射）
+	ShaderHair                          // 角色发型（发芯镂空 + 柔化发丝各向异性）
+	ShaderIris                          // 角色瞳孔（角膜折射 + 左右异色瞳 + 眼神光）
 	ShaderGlass                         // 透明玻璃材质
 	ShaderTransparent                   // 半透明布料/特效材质
+	ShaderOcclusion                     // 眼眶/泪阜正片叠底环境遮蔽层
+	ShaderTattoo                        // 面纹/疤痕/角鳞叠加层
+	ShaderStockings                     // 丝袜/透肤织物着色器
 )
 
-// Vertex 表示送入 GPU 或软件光栅化器的紧凑 64 字节标准 3D 顶点。
+// Vertex 表示送入 GPU 或软件光栅化器的 88 字节标准 3D 顶点。
 type Vertex struct {
-	Pos   [3]float32
-	Norm  [3]float32
-	Tan   [4]float32 // xyz = 切线方向, w = 副法线手性 (+1/-1)
-	UV0   [2]float32
-	Color [4]float32
+	Pos    [3]float32
+	Norm   [3]float32
+	Binorm [4]float32 // VertexUsageTangent1（FF14 着色器中对应 BINORMAL0，w 为手性符号 +1/-1）
+	Flow   [4]float32 // VertexUsageTangent2（发丝流向等第二切线方向，无数据时为主切线 T）
+	UV0    [2]float32
+	UV1    [2]float32
+	Color  [4]float32
 }
 
 // TextureData 保存解码后的直通非预乘 RGBA 贴图数据（供 GPU 纹理缓存按 ID 复用）。
@@ -38,27 +43,44 @@ type TextureData struct {
 
 // MaterialData 保存网格绘制所需的完整材质状态、ColorTable 与贴图绑定。
 type MaterialData struct {
-	Key            string
-	ShaderKind     ShaderKind
-	ShaderName     string
-	IsDawntrail    bool
-	IsLegacyShader bool // characterlegacy.shpk 等旧着色器（含 7.0 32 行容器中仍使用 Shininess/SpecularMask 的材质）
-	MaskIsSpecular bool // MaskTex 实为旧版 _s 镜面强度贴图而非 PBR _m 遮罩贴图
-	HasColorTable  bool
-	ColorTableRows int
-	ColorTable     [32]sqpack.ColorTableRow
-	DiffuseTex     *TextureData
-	NormalTex      *TextureData
-	MaskTex        *TextureData
-	IndexTex       *TextureData
-	TintColor      [3]float32 // 主色调制（皮肤=肤色, 头发=发色, 瞳孔=瞳色, 其他=DiffuseFactor）
-	SecondaryColor [3]float32 // 副色（如发尾/挑染色）
-	EmissiveFactor [3]float32
-	AlphaThreshold float32
-	AlphaTest      bool
-	Transparent    bool
-	DoubleSided    bool
-	Opacity        float32
+	Key                  string
+	ShaderKind           ShaderKind
+	ShaderName           string
+	IsDawntrail          bool
+	IsLegacyShader       bool // characterlegacy.shpk 等旧着色器（含 7.0 32 行容器中仍使用 Shininess/SpecularMask 的材质）
+	MaskIsSpecular       bool // MaskTex 实为旧版 _s 镜面强度贴图而非 PBR _m 遮罩贴图
+	HasColorTable        bool
+	ColorTableRows       int
+	ColorTable           [32]sqpack.ColorTableRow
+	DiffuseTex           *TextureData
+	NormalTex            *TextureData
+	MaskTex              *TextureData
+	IndexTex             *TextureData
+	DecalTex             *TextureData
+	TintColor            [3]float32 // 主色调制（皮肤=肤色, 头发=发色, 瞳孔=右眼瞳色, 其他=DiffuseFactor）
+	SecondaryColor       [3]float32 // 副色（如发尾/挑染色）
+	DiffuseFactor        [3]float32 // .mtrl 原始漫反射系数（如发丝提亮系数 1.4）
+	EmissiveFactor       [3]float32
+	NormalScale          float32
+	LipColor             [4]float32 // 唇彩颜色与强度（RGBA，RGB 为线性空间）
+	LipRoughnessScale    float32
+	WhiteEyeColor        [3]float32 // 眼白基础色（线性空间）
+	LeftEyeColor         [3]float32 // 左眼瞳色（线性空间，支持异色瞳）
+	RightEyeColor        [3]float32 // 右眼瞳色（线性空间）
+	DecalColor           [4]float32 // 面部彩绘贴花颜色与强度
+	OptionColor          [3]float32 // 纹身/选项/皮肤渗透色
+	IrisThickness        float32
+	IrisOptionColorRate  float32
+	AlphaOffset          float32
+	AlphaThreshold       float32
+	AlphaTest            bool
+	Transparent          bool
+	DoubleSided          bool
+	Opacity              float32
+	HairPass             uint8 // 0=常规, 1=发芯实心镂空, 2=外层柔化发丝/眉睫
+	IsMultiplyBlend      bool  // 正片叠底混合（眼周遮蔽层）
+	IsOverlayPass        bool  // 眉睫/面纹/遮蔽等轻偏移覆盖层
+	NeedsBackToFrontSort bool  // 透明片按三角形重心由远到近排序
 }
 
 // DrawMesh 表示单个采用同一材质的可绘制 3D 网格。
@@ -143,7 +165,14 @@ type CharacterConfig struct {
 	HairColorIdx          int   `json:"hairColorIdx"`          // human.cmp 发色索引
 	HighlightsEnabled     bool  `json:"highlightsEnabled"`     // 是否启用头发挑染
 	HighlightColorIdx     int   `json:"highlightColorIdx"`     // human.cmp 挑染色索引
-	EyeColorIdx           int   `json:"eyeColorIdx"`           // human.cmp 瞳色索引
+	EyeColorIdx           int   `json:"eyeColorIdx"`           // human.cmp 瞳色索引（右眼）
+	OddEyeEnabled         bool  `json:"oddEyeEnabled"`         // 是否启用异色瞳
+	LeftEyeColorIdx       int   `json:"leftEyeColorIdx"`       // human.cmp 左眼瞳色索引
+	LipEnabled            bool  `json:"lipEnabled"`            // 是否启用唇彩
+	LipColorIdx           int   `json:"lipColorIdx"`           // human.cmp 唇色索引
+	FacePaintID           int   `json:"facePaintId"`           // 面部彩绘贴花编号 (0=无)
+	FacePaintFlipped      bool  `json:"facePaintFlipped"`      // 面部彩绘水平翻转
+	FacePaintColorIdx     int   `json:"facePaintColorIdx"`     // human.cmp 面部彩绘色索引
 	FacialFeatures        uint8 `json:"facialFeatures"`        // 面部特征 7 位开关掩码 (atr_fv_a..g)
 	FacialFeatureColorIdx int   `json:"facialFeatureColorIdx"` // human.cmp 面部特征颜色索引
 }
@@ -193,6 +222,18 @@ func (c CharacterConfig) Normalized() CharacterConfig {
 	}
 	if c.EyeColorIdx < 0 || c.EyeColorIdx > 191 {
 		c.EyeColorIdx = 36
+	}
+	if c.LeftEyeColorIdx < 0 || c.LeftEyeColorIdx > 191 || !c.OddEyeEnabled {
+		c.LeftEyeColorIdx = c.EyeColorIdx
+	}
+	if c.LipColorIdx < 0 || c.LipColorIdx > 255 {
+		c.LipColorIdx = 0
+	}
+	if c.FacePaintID < 0 || c.FacePaintID > 127 {
+		c.FacePaintID = 0
+	}
+	if c.FacePaintColorIdx < 0 || c.FacePaintColorIdx > 255 {
+		c.FacePaintColorIdx = 0
 	}
 	if c.FacialFeatureColorIdx < 0 || c.FacialFeatureColorIdx > 191 {
 		c.FacialFeatureColorIdx = 0

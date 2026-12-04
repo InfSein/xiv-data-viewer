@@ -39,8 +39,10 @@ type screenVert struct {
 	sx, sy, sz, invW float32
 	wpos             [3]float32
 	wnorm            [3]float32
-	wtan             [4]float32
+	wbinorm          [4]float32
+	wflow            [4]float32
 	uv               [2]float32
+	uv1              [2]float32
 	vcol             [4]float32
 }
 
@@ -68,8 +70,10 @@ func (r *SoftwareRenderer) Render(scene *model3d.Scene, cam OrbitCamera, opts Re
 		r.zbuf[i] = 1.0
 	}
 
-	// 1. 绘制影棚渐变背景
-	renderStudioBackground(img, w, h, opts.DarkTheme)
+	// 1. 绘制影棚渐变背景（透明导出时保持清空透明）
+	if !opts.TransparentBG {
+		renderStudioBackground(img, w, h, opts.DarkTheme)
+	}
 	if scene == nil || len(scene.Meshes) == 0 {
 		return img, nil
 	}
@@ -77,8 +81,8 @@ func (r *SoftwareRenderer) Render(scene *model3d.Scene, cam OrbitCamera, opts Re
 	_, _, vp := cam.ViewProj(w, h, scene.Radius)
 	eye := cam.EyePos()
 
-	// 2. 顶点变换与可见三角形收集（先不透明后半透明）
-	var opaqueTris, transTris []triTask
+	// 2. 顶点变换与可见三角形收集（实体 -> 正片叠底遮蔽 -> 半透明/发丝边缘）
+	var opaqueTris, mulTris, transTris []triTask
 	fw, fh := float32(w), float32(h)
 
 	for _, mesh := range scene.Meshes {
@@ -98,19 +102,22 @@ func (r *SoftwareRenderer) Render(scene *model3d.Scene, cam OrbitCamera, opts Re
 			ndcY := c[1] * invW
 			ndcZ := c[2] * invW
 			svs[i] = screenVert{
-				sx:    (ndcX*0.5 + 0.5) * fw,
-				sy:    (0.5 - ndcY*0.5) * fh,
-				sz:    ndcZ,
-				invW:  invW,
-				wpos:  v.Pos,
-				wnorm: v.Norm,
-				wtan:  v.Tan,
-				uv:    v.UV0,
-				vcol:  v.Color,
+				sx:      (ndcX*0.5 + 0.5) * fw,
+				sy:      (0.5 - ndcY*0.5) * fh,
+				sz:      ndcZ,
+				invW:    invW,
+				wpos:    v.Pos,
+				wnorm:   v.Norm,
+				wbinorm: v.Binorm,
+				wflow:   v.Flow,
+				uv:      v.UV0,
+				uv1:     v.UV1,
+				vcol:    v.Color,
 			}
 		}
 
-		isTrans := mesh.Material != nil && mesh.Material.Transparent
+		isMul := mesh.Material != nil && mesh.Material.IsMultiplyBlend
+		isTrans := mesh.Material != nil && (mesh.Material.Transparent || mesh.Material.IsOverlayPass) && !isMul
 		doubleSided := mesh.DoubleSided || mesh.Material == nil || mesh.Material.DoubleSided
 		for i := 0; i+2 < len(mesh.Indices); i += 3 {
 			i0, i1, i2 := int(mesh.Indices[i]), int(mesh.Indices[i+1]), int(mesh.Indices[i+2])
@@ -142,9 +149,12 @@ func (r *SoftwareRenderer) Render(scene *model3d.Scene, cam OrbitCamera, opts Re
 				minX: minX, maxX: maxX, minY: minY, maxY: maxY,
 				area: area, mat: mesh.Material, frontFace: front,
 			}
-			if isTrans {
+			switch {
+			case isMul:
+				mulTris = append(mulTris, t)
+			case isTrans:
 				transTris = append(transTris, t)
-			} else {
+			default:
 				opaqueTris = append(opaqueTris, t)
 			}
 		}
@@ -181,6 +191,7 @@ func (r *SoftwareRenderer) Render(scene *model3d.Scene, cam OrbitCamera, opts Re
 	}
 
 	rasterPass(opaqueTris, false)
+	rasterPass(mulTris, true)
 	rasterPass(transTris, true)
 	return img, nil
 }
@@ -282,20 +293,38 @@ func rasterTriangleBand(
 				c0*v0.uv[0] + c1*v1.uv[0] + c2*v2.uv[0],
 				c0*v0.uv[1] + c1*v1.uv[1] + c2*v2.uv[1],
 			}
-			vcolA := c0*v0.vcol[3] + c1*v1.vcol[3] + c2*v2.vcol[3]
+			uv1 := [2]float32{
+				c0*v0.uv1[0] + c1*v1.uv1[0] + c2*v2.uv1[0],
+				c0*v0.uv1[1] + c1*v1.uv1[1] + c2*v2.uv1[1],
+			}
+			vcol := [4]float32{
+				c0*v0.vcol[0] + c1*v1.vcol[0] + c2*v2.vcol[0],
+				c0*v0.vcol[1] + c1*v1.vcol[1] + c2*v2.vcol[1],
+				c0*v0.vcol[2] + c1*v1.vcol[2] + c2*v2.vcol[2],
+				c0*v0.vcol[3] + c1*v1.vcol[3] + c2*v2.vcol[3],
+			}
 
-			col, alpha, ok := shadeSoftwarePixel(t.mat, wpos, wnorm, uv, vcolA, eye, camTarget, t.frontFace, dark)
+			col, alpha, ok := shadeSoftwarePixel(t.mat, wpos, wnorm, uv, uv1, vcol, eye, camTarget, t.frontFace, dark)
 			if !ok {
 				continue
 			}
 
 			o := rowOff + x*4
-			if transparent && alpha < 0.99 {
+			if t.mat != nil && t.mat.IsMultiplyBlend {
+				img.Pix[o] = byte(clamp32((float32(img.Pix[o])/255.0)*col[0], 0, 1) * 255)
+				img.Pix[o+1] = byte(clamp32((float32(img.Pix[o+1])/255.0)*col[1], 0, 1) * 255)
+				img.Pix[o+2] = byte(clamp32((float32(img.Pix[o+2])/255.0)*col[2], 0, 1) * 255)
+				if img.Pix[o+3] == 0 {
+					img.Pix[o+3] = 255
+				}
+			} else if transparent && alpha < 0.99 {
 				invA := 1.0 - alpha
 				img.Pix[o] = byte(clamp32(col[0]*alpha+float32(img.Pix[o])/255.0*invA, 0, 1) * 255)
 				img.Pix[o+1] = byte(clamp32(col[1]*alpha+float32(img.Pix[o+1])/255.0*invA, 0, 1) * 255)
 				img.Pix[o+2] = byte(clamp32(col[2]*alpha+float32(img.Pix[o+2])/255.0*invA, 0, 1) * 255)
-				img.Pix[o+3] = 255
+				if img.Pix[o+3] == 0 {
+					img.Pix[o+3] = byte(clamp32(alpha, 0, 1) * 255)
+				}
 			} else {
 				zbuf[zRow+x] = z
 				img.Pix[o] = byte(clamp32(col[0], 0, 1) * 255)
@@ -308,22 +337,42 @@ func rasterTriangleBand(
 }
 
 func sampleTexBilinear(tex *model3d.TextureData, u, v float32) [4]float32 {
+	return sampleTexBilinearMode(tex, u, v, false)
+}
+
+func sampleTexBilinearClamp(tex *model3d.TextureData, u, v float32) [4]float32 {
+	return sampleTexBilinearMode(tex, u, v, true)
+}
+
+func sampleTexBilinearMode(tex *model3d.TextureData, u, v float32, clamp bool) [4]float32 {
 	if tex == nil || tex.Width <= 0 || tex.Height <= 0 || len(tex.Pix) < tex.Width*tex.Height*4 {
 		return [4]float32{1, 1, 1, 1}
 	}
-	// Wrap 寻址
-	u = u - float32(math.Floor(float64(u)))
-	v = v - float32(math.Floor(float64(v)))
+	if clamp {
+		u = clamp32(u, 0, 1)
+		v = clamp32(v, 0, 1)
+	} else {
+		u = u - float32(math.Floor(float64(u)))
+		v = v - float32(math.Floor(float64(v)))
+	}
 	fx := u*float32(tex.Width) - 0.5
 	fy := v*float32(tex.Height) - 0.5
 	x0 := int(math.Floor(float64(fx)))
 	y0 := int(math.Floor(float64(fy)))
 	tx := fx - float32(x0)
 	ty := fy - float32(y0)
-	x0 = ((x0 % tex.Width) + tex.Width) % tex.Width
-	y0 = ((y0 % tex.Height) + tex.Height) % tex.Height
-	x1 := (x0 + 1) % tex.Width
-	y1 := (y0 + 1) % tex.Height
+	var x1, y1 int
+	if clamp {
+		x0 = clampInt(x0, 0, tex.Width-1)
+		y0 = clampInt(y0, 0, tex.Height-1)
+		x1 = clampInt(x0+1, 0, tex.Width-1)
+		y1 = clampInt(y0+1, 0, tex.Height-1)
+	} else {
+		x0 = ((x0 % tex.Width) + tex.Width) % tex.Width
+		y0 = ((y0 % tex.Height) + tex.Height) % tex.Height
+		x1 = (x0 + 1) % tex.Width
+		y1 = (y0 + 1) % tex.Height
+	}
 
 	read := func(x, y int) [4]float32 {
 		o := (y*tex.Width + x) * 4
@@ -347,8 +396,8 @@ func sampleTexBilinear(tex *model3d.TextureData, u, v float32) [4]float32 {
 func shadeSoftwarePixel(
 	m *model3d.MaterialData,
 	wpos, N [3]float32,
-	uv [2]float32,
-	vcolA float32,
+	uv, uv1 [2]float32,
+	vcol [4]float32,
 	eye, camTarget [3]float32,
 	frontFace bool,
 	dark bool,
@@ -360,13 +409,18 @@ func shadeSoftwarePixel(
 		m = &model3d.MaterialData{TintColor: [3]float32{0.8, 0.8, 0.8}, Opacity: 1}
 	}
 
+	normUV := uv
+	if m.ShaderKind == model3d.ShaderHair {
+		normUV = uv1
+	}
+
 	diffS := [4]float32{1, 1, 1, 1}
 	if m.DiffuseTex != nil {
 		diffS = sampleTexBilinear(m.DiffuseTex, uv[0], uv[1])
 	}
 	normS := [4]float32{0.5, 0.5, 1, 1}
 	if m.NormalTex != nil {
-		normS = sampleTexBilinear(m.NormalTex, uv[0], uv[1])
+		normS = sampleTexBilinear(m.NormalTex, normUV[0], normUV[1])
 	}
 	maskS := [4]float32{1, 0.5, 0.5, 1}
 	if m.MaskTex != nil {
@@ -377,12 +431,40 @@ func shadeSoftwarePixel(
 		idxS = sampleTexBilinear(m.IndexTex, uv[0], uv[1])
 	}
 
+	if m.ShaderKind == model3d.ShaderOcclusion {
+		occ := clamp32(normS[3]*vcol[3]*0.70, 0, 1)
+		if occ <= 0.005 {
+			return [3]float32{}, 0, false
+		}
+		return [3]float32{
+			lerp32(1.0, 0.58, occ),
+			lerp32(1.0, 0.45, occ),
+			lerp32(1.0, 0.42, occ),
+		}, 1.0, true
+	}
+
 	alpha := m.Opacity
 	if m.ShaderKind == model3d.ShaderHair {
 		if m.NormalTex != nil {
-			alpha = normS[3]
+			alpha = clamp32(normS[3]+m.AlphaOffset, 0, 1)
 		} else if m.DiffuseTex != nil {
 			alpha = diffS[3]
+		}
+		if m.HairPass == 1 {
+			if alpha < m.AlphaThreshold {
+				return [3]float32{}, 0, false
+			}
+			alpha = 1.0
+		} else if m.HairPass == 2 {
+			if alpha < m.AlphaThreshold {
+				return [3]float32{}, 0, false
+			}
+			alpha = clamp32((alpha-m.AlphaThreshold)/0.65, 0, 1)
+		}
+	} else if m.ShaderKind == model3d.ShaderTattoo {
+		alpha *= normS[3] * vcol[3]
+		if alpha < m.AlphaThreshold {
+			return [3]float32{}, 0, false
 		}
 	} else if m.ShaderKind == model3d.ShaderTransparent && m.DiffuseTex == nil && m.NormalTex != nil {
 		alpha *= normS[3]
@@ -395,7 +477,7 @@ func shadeSoftwarePixel(
 			return [3]float32{}, 0, false
 		}
 	}
-	if m.AlphaTest && alpha < m.AlphaThreshold {
+	if m.ShaderKind != model3d.ShaderHair && m.ShaderKind != model3d.ShaderTattoo && m.AlphaTest && alpha < m.AlphaThreshold {
 		return [3]float32{}, 0, false
 	}
 
@@ -465,23 +547,70 @@ func shadeSoftwarePixel(
 		linDiff := [3]float32{diffS[0] * diffS[0], diffS[1] * diffS[1], diffS[2] * diffS[2]}
 		albedo = [3]float32{linDiff[0] * m.TintColor[0], linDiff[1] * m.TintColor[1], linDiff[2] * m.TintColor[2]}
 		if m.ShaderKind == model3d.ShaderHair {
-			strand := lerp32(0.74, 1.12, maskS[0])
-			hi := clamp32(maskS[2], 0, 1)
-			albedo = [3]float32{
-				lerp32(m.TintColor[0], m.SecondaryColor[0], hi) * strand,
-				lerp32(m.TintColor[1], m.SecondaryColor[1], hi) * strand,
-				lerp32(m.TintColor[2], m.SecondaryColor[2], hi) * strand,
-			}
-			roughness = 0.52
-			specScale = 0.48
-			ao = lerp32(0.76, 1.0, maskS[0])
-		} else if m.ShaderKind == model3d.ShaderSkin {
-			roughness = 0.76
-			metalness = 0
-			specScale = 0.32
+			hi := clamp32((normS[2]-0.015)*1.015228, 0, 1)
+			strand := float32(0.75)
 			if m.MaskTex != nil {
-				ao = lerp32(0.76, 1.0, maskS[0])
+				strand = maskS[3] * maskS[3]
+				ao = lerp32(0.58, 1.0, maskS[0])
 			}
+			for k := 0; k < 3; k++ {
+				df := max(m.DiffuseFactor[k]*m.DiffuseFactor[k], 0.65)
+				albedo[k] = lerp32(m.TintColor[k], m.SecondaryColor[k], hi) * strand * df
+			}
+			roughness = 0.46
+			specScale = 0.44
+		} else if m.ShaderKind == model3d.ShaderSkin {
+			skinInf := float32(1.0)
+			if m.NormalTex != nil {
+				skinInf = normS[2]
+			}
+			lipMask := clamp32(normS[3]*m.LipColor[3], 0, 1)
+			for k := 0; k < 3; k++ {
+				albedo[k] = linDiff[k] * lerp32(1.0, m.TintColor[k], skinInf)
+				albedo[k] = lerp32(albedo[k], linDiff[k]*m.LipColor[k], lipMask)
+			}
+			if m.DecalTex != nil && uv1[0] >= 0 && uv1[0] <= 1 && uv1[1] >= 0 && uv1[1] <= 1 {
+				// FF14 面妆贴图（BC4/L8）仅 R 通道存放覆盖度遮罩，Alpha 恒为 1.0
+				decS := sampleTexBilinearClamp(m.DecalTex, uv1[0], uv1[1])
+				decA := clamp32(decS[0]*m.DecalColor[3]*vcol[3], 0, 1)
+				for k := 0; k < 3; k++ {
+					albedo[k] = lerp32(albedo[k], m.DecalColor[k], decA)
+				}
+			}
+			roughness = 0.72
+			metalness = 0
+			specScale = 0.28
+			if m.MaskTex != nil {
+				ao = lerp32(0.68, 1.0, clamp32(maskS[0]*vcol[2], 0, 1))
+			}
+		} else if m.ShaderKind == model3d.ShaderIris {
+			irisMask := maskS[2]
+			if m.MaskTex == nil {
+				dx, dy := uv[0]-0.5, uv[1]-0.5
+				irisMask = clamp32(1.0-float32(math.Sqrt(float64(dx*dx+dy*dy)))*4.2, 0, 1)
+			}
+			eyeW := vcol[0] + vcol[1]
+			for k := 0; k < 3; k++ {
+				tint := m.TintColor[k]
+				if eyeW > 0.01 {
+					tint = (m.LeftEyeColor[k]*vcol[0] + m.TintColor[k]*vcol[1]) / eyeW
+				}
+				sclera := linDiff[k] * m.WhiteEyeColor[k] * lerp32(1.0, m.OptionColor[k], 0.14)
+				irisC := linDiff[k] * tint * 1.48
+				albedo[k] = lerp32(sclera, irisC, irisMask)
+			}
+			roughness = 0.06
+			specScale = 1.0
+		} else if m.ShaderKind == model3d.ShaderTattoo {
+			tb := float32(0)
+			if m.NormalTex != nil {
+				tb = normS[2]
+			}
+			for k := 0; k < 3; k++ {
+				albedo[k] = lerp32(vcol[k]*vcol[k], m.OptionColor[k], tb)
+			}
+			roughness = 0.65
+			specScale = 0.36
 		} else if m.MaskTex != nil && m.MaskIsSpecular {
 			sMap := clamp32(maskS[0]*0.30+maskS[1]*0.59+maskS[2]*0.11, 0, 1)
 			specScale = sMap
@@ -489,7 +618,9 @@ func shadeSoftwarePixel(
 		}
 	}
 
-	ao *= lerp32(0.88, 1.0, clamp32(vcolA, 0, 1))
+	if m.ShaderKind != model3d.ShaderSkin && m.ShaderKind != model3d.ShaderHair && m.ShaderKind != model3d.ShaderTattoo {
+		ao *= lerp32(0.88, 1.0, clamp32(vcol[3], 0, 1))
+	}
 	V := norm3(sub3(eye, wpos))
 
 	// 相机联动三点柔光箱布光
